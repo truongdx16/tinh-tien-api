@@ -7,11 +7,18 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"tinh-tien-api/internal/domain/apprelease"
 )
+
+type alwaysOn struct{}
+
+func (alwaysOn) Get(string) (string, error) { return "", nil }
+func (alwaysOn) Set(string, string) error   { return nil }
 
 func TestAppVersionLatest(t *testing.T) {
 	dir := t.TempDir()
-	h := NewAppVersionMobileHandler(dir, "https://api.example.com/")
+	h := NewAppVersionMobileHandler(apprelease.NewService(alwaysOn{}, dir, "https://api.example.com/"))
 	get := func() (*httptest.ResponseRecorder, map[string]any) {
 		w := httptest.NewRecorder()
 		h.Latest(w, httptest.NewRequest(http.MethodGet, "/app/version", nil))

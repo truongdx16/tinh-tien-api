@@ -3,7 +3,7 @@
 openapi: '3.0.3'
 info:
   title: Tính Tiền API
-  version: '1.2.0'
+  version: '1.3.0'
   description: |
     API quản lý bán hàng và canh tác cho hộ trồng rau: sản phẩm, khách hàng, đơn hàng, công nợ, lịch gieo trồng, thống kê.
 
@@ -1851,7 +1851,7 @@ paths:
       tags: [App · Khác]
       summary: Bản Android mới nhất
       operationId: mobileAppVersion
-      description: Không cần đăng nhập.
+      description: Không cần đăng nhập. Khi chủ hộ tắt cập nhật, trả về bản rỗng (`build` 0, `url` rỗng) để app hiểu là đang dùng bản mới nhất.
       security: []
       responses:
         '200':
@@ -3806,6 +3806,84 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/AdminEnvelope'}
               example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+  /v1/app-release:
+    get:
+      tags: [Quản trị · Cửa hàng]
+      summary: Bản app Android đang phát hành (chỉ chủ hộ)
+      operationId: adminGetAppRelease
+      description: '`release` là `null` khi chưa tải APK nào lên. APK được tải lên bằng `make release` trong repo app.'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/AppReleaseStatus'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+    put:
+      tags: [Quản trị · Cửa hàng]
+      summary: Bật, tắt và sửa bản app đang phát hành (chỉ chủ hộ)
+      operationId: adminUpdateAppRelease
+      description: |
+        Trường không gửi thì giữ nguyên.
+
+        - `enabled: false`: app không được mời cập nhật nữa, kể cả khi có APK mới tải lên, cho đến khi bật lại.
+        - `notes`, `min_build` sửa bản có số `build` gửi kèm; nếu bản đang phát hành đã khác thì trả 409. APK tải lên sau có ghi chú và `min_build` riêng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppReleaseUpdate'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/AppReleaseStatus'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: min_build ngoài khoảng 0 đến build, hoặc ghi chú dài hơn 2000 ký tự
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to update app release, data: null, error: min_build must be between 0 and the release build, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+        '404':
+          description: Chưa có APK nào để sửa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to update app release, data: null, error: no app release, pagination: null}
+        '409':
+          description: Bản đang phát hành đã đổi
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to update app release, data: null, error: app release changed, pagination: null}
   /healthz:
     get:
       tags: [Hệ thống]
@@ -4479,6 +4557,33 @@ components:
         amount: {type: integer, description: Lớn hơn 0 (VND), example: 180000}
         description: {type: string, example: Hạt giống rau muống}
         expense_date: {type: string, description: YYYY-MM-DD hoặc RFC 3339; bỏ trống khi tạo = hôm nay, example: '2026-12-29'}
+    AppReleaseStatus:
+      type: object
+      properties:
+        enabled: {type: boolean, description: App có được mời cập nhật không, example: true}
+        release:
+          nullable: true
+          allOf:
+          - {$ref: '#/components/schemas/AppVersion'}
+        files:
+          type: array
+          description: Các APK còn trên server, mới nhất trước
+          items: {$ref: '#/components/schemas/AppReleaseFile'}
+    AppReleaseFile:
+      type: object
+      properties:
+        name: {type: string, example: demo.apk}
+        url: {type: string, example: 'http://localhost:2173/uploads/apk/demo.apk'}
+        size: {type: integer, description: byte, example: 41}
+        uploaded_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        current: {type: boolean, description: APK của bản đang phát hành, example: true}
+    AppReleaseUpdate:
+      type: object
+      properties:
+        enabled: {type: boolean, example: true}
+        build: {type: integer, description: 'Bản đang sửa, bắt buộc khi gửi `notes` hoặc `min_build`', example: 1}
+        notes: {type: string, maxLength: 2000, example: Sửa lỗi in hoá đơn}
+        min_build: {type: integer, description: 'Bản cũ hơn số này bắt buộc cập nhật; 0 = không bắt buộc', example: 0}
     ShopSettings:
       type: object
       properties:

@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"tinh-tien-api/internal/domain/apprelease"
 	"tinh-tien-api/internal/domain/auth"
 	"tinh-tien-api/internal/domain/crop"
 	"tinh-tien-api/internal/domain/customer"
@@ -30,6 +31,7 @@ type Handlers struct {
 	Expense   *expense.Handler
 	Report    *report.Handler
 	Settings  *settings.Handler
+	Release   *apprelease.Handler
 	AuthSvc   *auth.Service
 	// UploadDir is served at /uploads/* (media uploaded by the app).
 	UploadDir string
@@ -178,6 +180,10 @@ func NewRouter(h Handlers) http.Handler {
 
 			r.Get("/settings", h.Settings.Get)
 			r.With(auth.RequireOwner).Put("/settings", h.Settings.Update)
+
+			// The Android release offered for in-app updates.
+			r.With(auth.RequireOwner).Get("/app-release", h.Release.Get)
+			r.With(auth.RequireOwner).Put("/app-release", h.Release.Update)
 
 			r.Route("/users", func(r chi.Router) {
 				r.With(auth.RequireOwner).Get("/", h.Auth.ListUsers)

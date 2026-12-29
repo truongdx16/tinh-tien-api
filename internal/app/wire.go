@@ -7,6 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"tinh-tien-api/internal/domain/apprelease"
 	"tinh-tien-api/internal/domain/auth"
 	"tinh-tien-api/internal/domain/crop"
 	"tinh-tien-api/internal/domain/customer"
@@ -56,6 +57,7 @@ func BuildHandlers(db *gorm.DB, cfg *config.Config) Handlers {
 	settingsRepo := settings.NewRepository(db)
 	settingsSvc := settings.NewService(settingsRepo)
 	settingsHandler := settings.NewHandler(settingsSvc)
+	releaseSvc := apprelease.NewService(settingsRepo, cfg.Media.UploadDir, cfg.Media.PublicBaseURL)
 
 	reportRepo := report.NewRepository(db)
 	reportSvc := report.NewService(reportRepo, expenseSvc, invSvc, orderSvc)
@@ -84,6 +86,7 @@ func BuildHandlers(db *gorm.DB, cfg *config.Config) Handlers {
 		Expense:   expenseHandler,
 		Report:    reportHandler,
 		Settings:  settingsHandler,
+		Release:   apprelease.NewHandler(releaseSvc),
 		AuthSvc:   authSvc,
 		UploadDir: cfg.Media.UploadDir,
 		Mobile: MobileHandlers{
@@ -96,7 +99,7 @@ func BuildHandlers(db *gorm.DB, cfg *config.Config) Handlers {
 			Stats:    mobile.NewStatsMobileHandler(reportSvc, customerSvc, loc),
 			Feedback: mobile.NewFeedbackMobileHandler(feedbackSvc),
 			Notify:   mobile.NewNotificationMobileHandler(notifySvc),
-			App:      mobile.NewAppVersionMobileHandler(cfg.Media.UploadDir, cfg.Media.PublicBaseURL),
+			App:      mobile.NewAppVersionMobileHandler(releaseSvc),
 		},
 	}
 }
