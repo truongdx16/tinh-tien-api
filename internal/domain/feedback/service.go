@@ -36,8 +36,8 @@ func (s *Service) List() ([]Feedback, error) {
 	return s.repo.List()
 }
 
-func (s *Service) Create(content string, rating *int, fullName, userID string) (*Feedback, error) {
-	f := &Feedback{Content: content, Rating: rating, FullName: fullName, UserID: model.OptionalUUID(userID)}
+func (s *Service) Create(content string, rating *int, fullName, userID, appVersion string) (*Feedback, error) {
+	f := &Feedback{Content: content, Rating: rating, FullName: fullName, UserID: model.OptionalUUID(userID), AppVersion: appVersion}
 	if err := s.repo.Create(f); err != nil {
 		return nil, err
 	}

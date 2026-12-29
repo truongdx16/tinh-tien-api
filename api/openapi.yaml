@@ -3,7 +3,7 @@
 openapi: '3.0.3'
 info:
   title: Tính Tiền API
-  version: '1.3.0'
+  version: '1.4.0'
   description: |
     API quản lý bán hàng và canh tác cho hộ trồng rau: sản phẩm, khách hàng, đơn hàng, công nợ, lịch gieo trồng, thống kê.
 
@@ -1692,6 +1692,7 @@ paths:
       tags: [App · Khác]
       summary: Gửi phản hồi
       operationId: mobileCreateFeedback
+      description: 'Phiên bản app được lấy từ header `User-Agent`, dạng `TinhTien/2.0.4+9 (Android)`.'
       requestBody:
         required: true
         content:
@@ -1852,8 +1853,20 @@ paths:
       tags: [App · Khác]
       summary: Bản Android mới nhất
       operationId: mobileAppVersion
-      description: Không cần đăng nhập. Khi chủ hộ tắt cập nhật, trả về bản rỗng (`build` 0, `url` rỗng) để app hiểu là đang dùng bản mới nhất.
+      description: |
+        Không cần đăng nhập. App gọi khi mở và khi người dùng bấm "Kiểm tra cập nhật".
+
+        Khi chủ hộ tắt triển khai:
+
+        - Không có `manual`: trả về bản rỗng (`build` 0, `url` rỗng), app hiểu là không có gì để mời.
+        - `manual=true`: vẫn trả về bản mới nhất, với `min_build` 0 (không bắt buộc).
       security: []
+      parameters:
+      - name: manual
+        in: query
+        description: '`true` khi người dùng tự bấm kiểm tra cập nhật'
+        schema: {type: boolean, default: false}
+        example: true
       responses:
         '200':
           description: Thành công
@@ -3841,7 +3854,7 @@ paths:
       description: |
         Trường không gửi thì giữ nguyên.
 
-        - `enabled: false`: app không được mời cập nhật nữa, kể cả khi có APK mới tải lên, cho đến khi bật lại.
+        - `enabled: false`: app không mời cập nhật khi mở nữa, kể cả khi có APK mới tải lên, cho đến khi bật lại. Người dùng tự bấm kiểm tra thì vẫn thấy bản mới.
         - `notes`, `min_build` sửa bản có số `build` gửi kèm; nếu bản đang phát hành đã khác thì trả 409. APK tải lên sau có ghi chú và `min_build` riêng.
       requestBody:
         required: true
@@ -4212,6 +4225,7 @@ components:
         rating: {type: integer, example: 5, nullable: true}
         created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time, nullable: true}
         user_id: {type: integer, description: Luôn `null`, nullable: true}
+        app_version: {type: string, description: 'Phiên bản app và nền tảng lúc gửi; `null` nếu không rõ (app cũ, bản web)', example: 2.0.4+9 (Android), nullable: true}
     Notification:
       type: object
       properties:
@@ -4562,7 +4576,7 @@ components:
     AppReleaseStatus:
       type: object
       properties:
-        enabled: {type: boolean, description: App có được mời cập nhật không, example: true}
+        enabled: {type: boolean, description: App có mời cập nhật khi mở không, example: true}
         release:
           nullable: true
           allOf:

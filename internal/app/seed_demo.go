@@ -593,7 +593,7 @@ func (s *demoSeeder) planting() error {
 
 func (s *demoSeeder) feedback() error {
 	return s.db.Create(&[]feedback.Feedback{
-		{Content: "Ứng dụng dễ dùng, tính tiền nhanh.", Rating: ptr(5), FullName: "Nguyễn Văn Chủ", UserID: ptr(demoID(demoUser, 1))},
+		{Content: "Ứng dụng dễ dùng, tính tiền nhanh.", Rating: ptr(5), FullName: "Nguyễn Văn Chủ", UserID: ptr(demoID(demoUser, 1)), AppVersion: "2.0.4+9 (Android)"},
 		{Content: "Mong có thêm in hoá đơn qua bluetooth.", Rating: ptr(4), FullName: "Trần Thị Nhân Viên", UserID: ptr(demoID(demoUser, 2))},
 	}).Error
 }

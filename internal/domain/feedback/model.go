@@ -17,4 +17,6 @@ type Feedback struct {
 	Rating    *int           `json:"rating"`
 	FullName  string         `gorm:"size:128" json:"full_name"`
 	UserID    *string        `gorm:"type:uuid;index" json:"user_id"`
+	// AppVersion it was written in, "2.0.4+9 (Android)"; "" when unknown.
+	AppVersion string `gorm:"size:64;not null;default:''" json:"app_version"`
 }

@@ -18,6 +18,8 @@ type MobileFeedbackDto struct {
 	Rating    *int    `json:"rating"`
 	CreatedAt *string `json:"created_at"`
 	UserID    *int    `json:"user_id"` // users use UUIDs → always null
+	// Shown on the admin site; null when unknown (older apps, web).
+	AppVersion *string `json:"app_version"`
 }
 
 type FeedbackMobileHandler struct {
@@ -60,7 +62,7 @@ func (h *FeedbackMobileHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if body.FullName != nil {
 		fullName = *body.FullName
 	}
-	f, err := h.svc.Create(body.Content, body.Rating, fullName, userID)
+	f, err := h.svc.Create(body.Content, body.Rating, fullName, userID, appVersion(r))
 	if err != nil {
 		adapter.Fail(w, http.StatusBadRequest, userMessage(err, "Không gửi được phản hồi"))
 		return
@@ -70,10 +72,15 @@ func (h *FeedbackMobileHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 func toFeedbackDto(f feedback.Feedback) MobileFeedbackDto {
 	ca := f.CreatedAt.Format(time.RFC3339)
+	var version *string
+	if f.AppVersion != "" {
+		version = &f.AppVersion
+	}
 	return MobileFeedbackDto{
-		ID:        f.ID,
-		Content:   f.Content,
-		Rating:    f.Rating,
-		CreatedAt: &ca,
+		ID:         f.ID,
+		Content:    f.Content,
+		Rating:     f.Rating,
+		CreatedAt:  &ca,
+		AppVersion: version,
 	}
 }

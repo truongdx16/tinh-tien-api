@@ -59,7 +59,21 @@ func All() []migrate.Migration {
 			Name: "users.session_version, so a password reset ends open sessions",
 			Up:   up007UserSessionVersion,
 		},
+		{
+			ID:   "008_feedback_app_version",
+			Name: "feedbacks.app_version, the app version feedback was written in",
+			Up:   up008FeedbackAppVersion,
+		},
 	}
+}
+
+// up008FeedbackAppVersion: feedback sent before this has an empty version.
+func up008FeedbackAppVersion(db *gorm.DB) error {
+	exists, err := migrate.ColumnExists(db, "feedbacks", "app_version")
+	if err != nil || exists {
+		return err
+	}
+	return migrate.Exec(db, "ALTER TABLE `feedbacks` ADD COLUMN `app_version` VARCHAR(64) NOT NULL DEFAULT ''")
 }
 
 // up007UserSessionVersion starts everyone at 0, which is also what tokens
