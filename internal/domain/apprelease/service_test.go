@@ -56,6 +56,13 @@ func TestSwitch(t *testing.T) {
 	if r, _ := svc.Offered(); r.Build != 0 {
 		t.Fatalf("a new upload went out while off: %+v", r)
 	}
+	// Whoever looks for it in the settings finds it, never as mandatory.
+	if _, err := svc.Update(apprelease.UpdateRequest{Build: 10, MinBuild: ptr(10)}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := svc.Latest(); err != nil || r.Build != 10 || r.URL == "" || r.MinBuild != 0 {
+		t.Fatalf("looked for while off: %+v, %v", r, err)
+	}
 	st, err := svc.Status()
 	if err != nil || st.Enabled || st.Release.Build != 10 || len(st.Files) != 2 {
 		t.Fatalf("status: %+v, %v", st, err)
@@ -68,8 +75,11 @@ func TestSwitch(t *testing.T) {
 	if _, err := svc.Update(apprelease.UpdateRequest{Enabled: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := svc.Offered(); r.Build != 10 {
+	if r, _ := svc.Offered(); r.Build != 10 || r.MinBuild != 10 {
 		t.Fatalf("on again: %+v", r)
+	}
+	if r, _ := svc.Latest(); r.Build != 10 || r.MinBuild != 10 {
+		t.Fatalf("looked for while on: %+v", r)
 	}
 }
 

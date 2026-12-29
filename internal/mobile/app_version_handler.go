@@ -19,10 +19,17 @@ func NewAppVersionMobileHandler(svc *apprelease.Service) *AppVersionMobileHandle
 }
 
 // Latest: GET /app/version (public: the login screen checks too).
-func (h *AppVersionMobileHandler) Latest(w http.ResponseWriter, _ *http.Request) {
+// ?manual=true is a user looking for updates: answered even while the owner
+// has turned the offer at app start off. Apps older than that parameter never
+// send it, so they see nothing while it is off. Apps compare builds themselves.
+func (h *AppVersionMobileHandler) Latest(w http.ResponseWriter, r *http.Request) {
 	// Always the latest answer (a new release must show at once).
 	w.Header().Set("Cache-Control", "no-store")
-	release, err := h.svc.Offered()
+	find := h.svc.Offered
+	if r.URL.Query().Get("manual") == "true" {
+		find = h.svc.Latest
+	}
+	release, err := find()
 	switch {
 	case errors.Is(err, apprelease.ErrNoRelease):
 		adapter.Fail(w, http.StatusNotFound, "Chưa có bản cập nhật")

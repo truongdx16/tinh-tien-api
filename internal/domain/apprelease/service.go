@@ -1,6 +1,6 @@
 // Package apprelease manages the Android release offered for in-app updates:
 // <upload_dir>/apk/latest.json, written next to the APK by the app repo's
-// `make release`, and the switch that decides whether apps are offered it.
+// `make release`, and the switch that decides whether apps offer it when opened.
 package apprelease
 
 import (
@@ -145,9 +145,29 @@ func (s *Service) fileURL(name string) string { return s.baseURL + "/uploads/apk
 
 func isAPK(name string) bool { return strings.HasSuffix(strings.ToLower(name), ".apk") }
 
-// Offered is the release apps may install. While updates are off it is an
-// empty release (build 0), which every installed app reads as "up to date";
-// an error status would be shown to the user as a network problem.
+// Latest is the newest release whatever the switch says, for a user who looks
+// for updates in the app's settings. While updates are off nobody is pushed to
+// install it, so it is not mandatory either.
+func (s *Service) Latest() (*Release, error) {
+	on, err := s.enabled()
+	if err != nil {
+		return nil, err
+	}
+	m, err := s.manifest()
+	if err != nil {
+		return nil, err
+	}
+	r := s.release(m)
+	if !on {
+		r.MinBuild = 0
+	}
+	return r, nil
+}
+
+// Offered is the release apps show by themselves when opened. While updates
+// are off it is an empty release (build 0), which every installed app reads
+// as "up to date"; an error status would be shown to the user as a network
+// problem.
 func (s *Service) Offered() (*Release, error) {
 	on, err := s.enabled()
 	if err != nil {

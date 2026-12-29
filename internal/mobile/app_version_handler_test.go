@@ -66,3 +66,37 @@ func TestAppVersionLatest(t *testing.T) {
 		t.Fatalf("path traversal: %d, want 500", w.Code)
 	}
 }
+
+type alwaysOff struct{ alwaysOn }
+
+func (alwaysOff) Get(string) (string, error) { return "0", nil }
+
+func TestAppVersionManualWhileOff(t *testing.T) {
+	dir := t.TempDir()
+	apk := filepath.Join(dir, "apk")
+	if err := os.MkdirAll(apk, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"a.apk":       "0123456789",
+		"latest.json": `{"version":"2.0.5","build":10,"file":"a.apk","min_build":10,"size":10}`,
+	} {
+		if err := os.WriteFile(filepath.Join(apk, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := NewAppVersionMobileHandler(apprelease.NewService(alwaysOff{}, dir, "https://api.example.com"))
+	for query, want := range map[string]int{"": 0, "?manual=false": 0, "?manual=true": 10} {
+		w := httptest.NewRecorder()
+		h.Latest(w, httptest.NewRequest(http.MethodGet, "/app/version"+query, nil))
+		var body struct {
+			Data apprelease.Release `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("%q: %d, %v", query, w.Code, err)
+		}
+		if body.Data.Build != want || body.Data.MinBuild != 0 {
+			t.Errorf("%q: %+v, want build %d", query, body.Data, want)
+		}
+	}
+}
