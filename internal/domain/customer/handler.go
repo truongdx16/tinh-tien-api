@@ -76,6 +76,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			httputil.Fail(w, http.StatusNotFound, "customer not found", err.Error())
 			return
 		}
+		if errors.Is(err, ErrNameRequired) {
+			httputil.Fail(w, http.StatusBadRequest, "failed to update customer", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to update customer", err.Error())
 		return
 	}

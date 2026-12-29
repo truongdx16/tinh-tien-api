@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"net/http"
 
 	"tinh-tien-api/internal/pkg/httputil"
@@ -30,6 +31,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	item, err := h.svc.UpdateShopSettings(req)
+	if errors.Is(err, ErrInvalidName) || errors.Is(err, ErrInvalidPhone) || errors.Is(err, ErrInvalidCurrency) {
+		httputil.Fail(w, http.StatusBadRequest, "failed to update settings", err.Error())
+		return
+	}
 	if err != nil {
 		httputil.Fail(w, http.StatusInternalServerError, "failed to update settings", err.Error())
 		return

@@ -8,6 +8,7 @@ Dải port dev tránh trùng với service mặc định (8080, 3306).
 | **2171** | MariaDB (host) | Map vào container `3306` |
 | **2172** | Scalar (docker) | `make openapi-ui` |
 | **2173** | API demo | `make run-demo`, database `tinh_tien_demo` |
+| **2174** | Trang quản trị | `npm run dev` trong `../tinh-tien-admin` |
 
 ## Override qua env
 
@@ -18,4 +19,4 @@ DB_DSN=tinh_tien:tinh_tien@tcp(localhost:2171)/tinh_tien?charset=utf8mb4&parseTi
 
 ## Thêm service sau này
 
-Giữ pattern `217X` (2174, 2175, …) cho redis, worker, frontend dev, v.v.
+Giữ pattern `217X` (2175, 2176, …) cho redis, worker, frontend dev, v.v.

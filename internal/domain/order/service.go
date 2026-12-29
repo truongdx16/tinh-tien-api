@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"tinh-tien-api/internal/domain/customer"
 	"tinh-tien-api/internal/domain/inventory"
 	"tinh-tien-api/internal/domain/product"
 )
@@ -22,6 +23,10 @@ var (
 	ErrEmptyItems          = errors.New("order must have at least one item")
 	ErrPaymentExceedsTotal = errors.New("payment exceeds balance due")
 	ErrOrderClosed         = errors.New("order is delivered or cancelled")
+	ErrInvalidItem         = errors.New("quantity must be positive and price not negative")
+	ErrInvalidAmount       = errors.New("amount must be positive")
+	ErrInvalidMethod       = errors.New("invalid payment method")
+	ErrInvalidOrder        = errors.New("invalid status or fulfillment type")
 )
 
 type Repository struct {
@@ -50,6 +55,28 @@ func (r *Repository) Get(id string) (*Order, error) {
 		return nil, err
 	}
 	return &o, nil
+}
+
+// lock reads an order inside tx and keeps others from changing it until tx
+// ends: two payments at once must not both start from the same balance.
+func (r *Repository) lock(tx *gorm.DB, id string) (*Order, error) {
+	var o Order
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Preload("Items").First(&o, "id = ?", id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &o, err
+}
+
+// customerExists also finds deleted customers: a sale made offline may arrive
+// after its customer was removed.
+func (r *Repository) customerExists(id string) (bool, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return false, nil
+	}
+	var count int64
+	err := r.db.Unscoped().Model(&customer.Customer{}).Where("id = ?", id).Count(&count).Error
+	return count > 0, err
 }
 
 func (r *Repository) List(q ListQuery) ([]Order, int64, error) {
@@ -191,6 +218,22 @@ func (s *Service) Create(req CreateOrderRequest, userID string) (*Order, error) 
 		ft = FulfillmentPickup
 	}
 
+	if !status.valid() || !ft.valid() {
+		return nil, ErrInvalidOrder
+	}
+	if req.PaymentMethod != "" && !req.PaymentMethod.valid() {
+		return nil, ErrInvalidMethod
+	}
+	if req.CustomerID != nil {
+		exists, err := s.repo.customerExists(*req.CustomerID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, customer.ErrNotFound
+		}
+	}
+
 	discount, total, paid := computeTotals(subtotal, req.Discount, req.PaidAmount)
 
 	order := &Order{
@@ -223,8 +266,16 @@ func (s *Service) Create(req CreateOrderRequest, userID string) (*Order, error) 
 		if err := tx.Create(order).Error; err != nil {
 			return err
 		}
+		if req.PaymentMethod != "" && paid > 0 {
+			if err := tx.Create(&Payment{
+				OrderID: order.ID.String(), Amount: paid, Method: req.PaymentMethod,
+				PaidAt: order.CreatedAt, CreatedBy: userID,
+			}).Error; err != nil {
+				return err
+			}
+		}
 		if status == StatusConfirmed {
-			return s.deductStock(order)
+			return s.deductStock(tx, order)
 		}
 		return nil
 	})
@@ -236,6 +287,9 @@ func (s *Service) Create(req CreateOrderRequest, userID string) (*Order, error) 
 
 // newItem builds an order line priced from the product catalog (or req.UnitPrice).
 func (s *Service) newItem(req OrderItemRequest) (OrderItem, error) {
+	if req.Quantity <= 0 || (req.UnitPrice != nil && *req.UnitPrice < 0) {
+		return OrderItem{}, ErrInvalidItem
+	}
 	p, err := s.productRepo.GetProduct(req.ProductID)
 	if err != nil {
 		return OrderItem{}, err
@@ -312,6 +366,9 @@ func (s *Service) Update(id string, req UpdateOrderRequest) (*Order, error) {
 	items := make([]OrderItem, 0, len(req.Items))
 	var subtotal int64
 	for _, it := range req.Items {
+		if it.Quantity <= 0 {
+			return nil, ErrInvalidItem
+		}
 		item := OrderItem{}
 		if old, ok := existing[it.ProductID]; ok {
 			item = OrderItem{
@@ -332,7 +389,7 @@ func (s *Service) Update(id string, req UpdateOrderRequest) (*Order, error) {
 
 	err = s.repo.WithTx(func(tx *gorm.DB) error {
 		if deducted {
-			if err := s.restock(order); err != nil {
+			if err := s.restock(tx, order); err != nil {
 				return err
 			}
 		}
@@ -350,7 +407,7 @@ func (s *Service) Update(id string, req UpdateOrderRequest) (*Order, error) {
 			return err
 		}
 		if deducted {
-			return s.deductStock(order)
+			return s.deductStock(tx, order)
 		}
 		return nil
 	})
@@ -361,37 +418,35 @@ func (s *Service) Update(id string, req UpdateOrderRequest) (*Order, error) {
 }
 
 func (s *Service) UpdateStatus(id string, req UpdateStatusRequest) (*Order, error) {
-	order, err := s.repo.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	if !canTransition(order.Status, req.Status) {
-		return nil, ErrInvalidStatus
-	}
-
-	prev := order.Status
-	order.Status = req.Status
-
-	err = s.repo.WithTx(func(tx *gorm.DB) error {
+	err := s.repo.WithTx(func(tx *gorm.DB) error {
+		order, err := s.repo.lock(tx, id)
+		if err != nil {
+			return err
+		}
+		if !canTransition(order.Status, req.Status) {
+			return ErrInvalidStatus
+		}
+		prev := order.Status
+		order.Status = req.Status
 		if prev != StatusConfirmed && req.Status == StatusConfirmed {
-			if err := s.deductStock(order); err != nil {
+			if err := s.deductStock(tx, order); err != nil {
 				return err
 			}
 		}
 		if req.Status == StatusCancelled && prev != StatusCancelled {
 			// Only return stock that was actually deducted (POS orders and imported
 			// history never created sale movements).
-			deducted, err := s.invSvc.HasMovement(order.ID.String(), inventory.MovementSale)
+			deducted, err := s.invSvc.WithTx(tx).HasMovement(order.ID.String(), inventory.MovementSale)
 			if err != nil {
 				return err
 			}
 			if deducted {
-				if err := s.restock(order); err != nil {
+				if err := s.restock(tx, order); err != nil {
 					return err
 				}
 			}
 		}
-		return tx.Save(order).Error
+		return tx.Omit(clause.Associations).Save(order).Error
 	})
 	if err != nil {
 		return nil, err
@@ -400,39 +455,40 @@ func (s *Service) UpdateStatus(id string, req UpdateStatusRequest) (*Order, erro
 }
 
 func (s *Service) AddPayment(id string, req CreatePaymentRequest, userID string) (*Order, error) {
-	order, err := s.repo.Get(id)
-	if err != nil {
-		return nil, err
-	}
-	if order.Status == StatusCancelled {
-		return nil, ErrInvalidStatus
-	}
 	if req.Amount <= 0 {
-		return nil, errors.New("amount must be positive")
-	}
-	if req.Amount > order.BalanceDue {
-		return nil, ErrPaymentExceedsTotal
+		return nil, ErrInvalidAmount
 	}
 	method := req.Method
 	if method == "" {
 		method = PaymentCash
 	}
-	payment := Payment{
-		OrderID:   id,
-		Amount:    req.Amount,
-		Method:    method,
-		Note:      req.Note,
-		PaidAt:    time.Now(),
-		CreatedBy: userID,
+	if !method.valid() {
+		return nil, ErrInvalidMethod
 	}
-	order.PaidAmount += req.Amount
-	order.BalanceDue -= req.Amount
-
-	err = s.repo.WithTx(func(tx *gorm.DB) error {
-		if err := tx.Create(&payment).Error; err != nil {
+	err := s.repo.WithTx(func(tx *gorm.DB) error {
+		order, err := s.repo.lock(tx, id)
+		if err != nil {
 			return err
 		}
-		return tx.Save(order).Error
+		if order.Status == StatusCancelled {
+			return ErrInvalidStatus
+		}
+		if req.Amount > order.BalanceDue {
+			return ErrPaymentExceedsTotal
+		}
+		if err := tx.Create(&Payment{
+			OrderID:   id,
+			Amount:    req.Amount,
+			Method:    method,
+			Note:      req.Note,
+			PaidAt:    time.Now(),
+			CreatedBy: userID,
+		}).Error; err != nil {
+			return err
+		}
+		order.PaidAmount += req.Amount
+		order.BalanceDue -= req.Amount
+		return tx.Omit(clause.Associations).Save(order).Error
 	})
 	if err != nil {
 		return nil, err
@@ -452,10 +508,13 @@ func (s *Service) ListReceivables(page, pageSize int) ([]ReceivableItem, int64, 
 	return s.repo.ListReceivables(page, pageSize)
 }
 
-func (s *Service) deductStock(order *Order) error {
+// deductStock works inside tx: when one line is short, the lines before it are
+// undone together with the order.
+func (s *Service) deductStock(tx *gorm.DB, order *Order) error {
+	inv := s.invSvc.WithTx(tx)
 	for _, item := range order.Items {
 		if !order.AllowBackorder {
-			if err := s.invSvc.CheckStock(item.ProductID, item.Quantity); err != nil {
+			if err := inv.CheckStock(item.ProductID, item.Quantity); err != nil {
 				return err
 			}
 		}
@@ -469,7 +528,7 @@ func (s *Service) deductStock(order *Order) error {
 			CreatedBy:     order.CreatedBy,
 			AllowNegative: order.AllowBackorder,
 		}
-		if err := s.invSvc.RecordMovement(m); err != nil {
+		if err := inv.RecordMovement(m); err != nil {
 			return err
 		}
 	}
@@ -490,16 +549,16 @@ func (s *Service) DeleteOrder(id string) error {
 	return s.repo.WithTx(func(tx *gorm.DB) error {
 		if order.Status != StatusCancelled && s.invSvc != nil {
 			ref := order.ID.String()
-			deducted, err := s.invSvc.HasMovement(ref, inventory.MovementSale)
+			deducted, err := s.invSvc.WithTx(tx).HasMovement(ref, inventory.MovementSale)
 			if err != nil {
 				return err
 			}
-			returned, err := s.invSvc.HasMovement(ref, inventory.MovementReturn)
+			returned, err := s.invSvc.WithTx(tx).HasMovement(ref, inventory.MovementReturn)
 			if err != nil {
 				return err
 			}
 			if deducted && !returned {
-				if err := s.restock(order); err != nil {
+				if err := s.restock(tx, order); err != nil {
 					return err
 				}
 			}
@@ -514,7 +573,8 @@ func (s *Service) DeleteOrder(id string) error {
 	})
 }
 
-func (s *Service) restock(order *Order) error {
+func (s *Service) restock(tx *gorm.DB, order *Order) error {
+	inv := s.invSvc.WithTx(tx)
 	for _, item := range order.Items {
 		ref := order.ID.String()
 		m := &inventory.Movement{
@@ -525,7 +585,7 @@ func (s *Service) restock(order *Order) error {
 			Note:        "order cancelled restock",
 			CreatedBy:   order.CreatedBy,
 		}
-		if err := s.invSvc.RecordMovement(m); err != nil {
+		if err := inv.RecordMovement(m); err != nil {
 			return err
 		}
 	}

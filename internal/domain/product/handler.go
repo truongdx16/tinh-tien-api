@@ -69,6 +69,11 @@ func (h *Handler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 			httputil.Fail(w, http.StatusNotFound, "category not found", err.Error())
 			return
 		}
+		var invalid *ValidationError
+		if errors.As(err, &invalid) {
+			httputil.Fail(w, http.StatusBadRequest, "failed to update category", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to update category", err.Error())
 		return
 	}
@@ -78,6 +83,10 @@ func (h *Handler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteCategory(id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httputil.Fail(w, http.StatusNotFound, "category not found", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to delete category", err.Error())
 		return
 	}

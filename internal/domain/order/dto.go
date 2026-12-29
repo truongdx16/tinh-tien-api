@@ -27,6 +27,9 @@ type CreateOrderRequest struct {
 	Discount        int64              `json:"discount"`
 	// PaidAmount nil = paid in full. Set when the customer pays partially (debt = total - paid).
 	PaidAmount *int64 `json:"paid_amount"`
+	// PaymentMethod of PaidAmount. When given, the money is also listed in the
+	// order's payments. Optional.
+	PaymentMethod PaymentMethod `json:"payment_method"`
 	// ID chosen by the client (uuid) so a retried request finds the order it
 	// already created instead of making a second one. Optional.
 	ID *string `json:"id"`

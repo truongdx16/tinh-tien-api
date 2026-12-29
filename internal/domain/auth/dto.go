@@ -1,5 +1,7 @@
 package auth
 
+import "time"
+
 type LoginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -17,6 +19,9 @@ type UserResponse struct {
 	Phone    *string `json:"phone"`
 	FullName string  `json:"full_name"`
 	Role     Role    `json:"role"`
+	// Active false = locked: cannot sign in.
+	Active      bool       `json:"active"`
+	LastLoginAt *time.Time `json:"last_login_at"`
 }
 
 type CreateUserRequest struct {

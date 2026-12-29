@@ -7,7 +7,12 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrNotFound = errors.New("expense not found")
+var (
+	ErrNotFound        = errors.New("expense not found")
+	ErrInvalidAmount   = errors.New("amount must be positive")
+	ErrInvalidCategory = errors.New("invalid expense category")
+	ErrInvalidDate     = errors.New("invalid date format")
+)
 
 type Repository struct {
 	db *gorm.DB
@@ -19,7 +24,14 @@ func NewRepository(db *gorm.DB) *Repository {
 
 func (r *Repository) Create(e *Expense) error { return r.db.Create(e).Error }
 func (r *Repository) Update(e *Expense) error { return r.db.Save(e).Error }
-func (r *Repository) Delete(id string) error  { return r.db.Delete(&Expense{}, "id = ?", id).Error }
+
+func (r *Repository) Delete(id string) error {
+	res := r.db.Delete(&Expense{}, "id = ?", id)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return res.Error
+}
 
 func (r *Repository) Get(id string) (*Expense, error) {
 	var e Expense
@@ -54,7 +66,7 @@ func (r *Repository) List(q ListQuery) ([]Expense, int64, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	err := query.Order("expense_date desc").Offset(offset).Limit(limit).Find(&items).Error
+	err := query.Order("expense_date desc, created_at desc, id").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, err
 }
 
@@ -86,7 +98,17 @@ func parseDate(s string) (time.Time, error) {
 			return t, nil
 		}
 	}
-	return time.Time{}, errors.New("invalid date format")
+	return time.Time{}, ErrInvalidDate
+}
+
+func (e *Expense) validate() error {
+	if e.Amount <= 0 {
+		return ErrInvalidAmount
+	}
+	if !e.Category.valid() {
+		return ErrInvalidCategory
+	}
+	return nil
 }
 
 func (s *Service) Create(req CreateExpenseRequest, userID string) (*Expense, error) {
@@ -105,6 +127,9 @@ func (s *Service) Create(req CreateExpenseRequest, userID string) (*Expense, err
 	e := &Expense{
 		Category: cat, Amount: req.Amount, Description: req.Description,
 		ExpenseDate: date, CreatedBy: userID,
+	}
+	if err := e.validate(); err != nil {
+		return nil, err
 	}
 	return e, s.repo.Create(e)
 }
@@ -129,6 +154,9 @@ func (s *Service) Update(id string, req UpdateExpenseRequest) (*Expense, error) 
 			return nil, err
 		}
 		e.ExpenseDate = d
+	}
+	if err := e.validate(); err != nil {
+		return nil, err
 	}
 	return e, s.repo.Update(e)
 }

@@ -90,7 +90,7 @@ func (h *CustomerMobileHandler) Create(w http.ResponseWriter, r *http.Request) {
 		IsWalkIn: body.IsWalkIn,
 	})
 	if err != nil {
-		adapter.Fail(w, http.StatusBadRequest, "Không tạo được khách hàng")
+		adapter.Fail(w, http.StatusBadRequest, userMessage(err, "Không tạo được khách hàng"))
 		return
 	}
 	adapter.Created(w, "customer created", toCustomerDto(*c))
@@ -131,6 +131,10 @@ func (h *CustomerMobileHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, customer.ErrNotFound) {
 			adapter.Fail(w, http.StatusNotFound, "Không tìm thấy khách hàng")
+			return
+		}
+		if errors.Is(err, customer.ErrNameRequired) {
+			adapter.Fail(w, http.StatusBadRequest, userMessage(err, ""))
 			return
 		}
 		adapter.Fail(w, http.StatusInternalServerError, "Không cập nhật được khách hàng")

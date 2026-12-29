@@ -101,7 +101,7 @@ func (h *CatalogMobileHandler) CreateCategory(w http.ResponseWriter, r *http.Req
 	active := true
 	item, err := h.svc.CreateCategory(product.CreateCategoryRequest{Name: body.Name, Active: &active})
 	if err != nil {
-		adapter.Fail(w, http.StatusBadRequest, "Không tạo được danh mục")
+		adapter.Fail(w, http.StatusBadRequest, userMessage(err, "Không tạo được danh mục"))
 		return
 	}
 	adapter.Created(w, "category created", toCategoryDto(*item))
@@ -126,6 +126,11 @@ func (h *CatalogMobileHandler) UpdateCategory(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		if errors.Is(err, product.ErrNotFound) {
 			adapter.Fail(w, http.StatusNotFound, "Không tìm thấy danh mục")
+			return
+		}
+		var invalid *product.ValidationError
+		if errors.As(err, &invalid) {
+			adapter.Fail(w, http.StatusBadRequest, invalid.Msg)
 			return
 		}
 		adapter.Fail(w, http.StatusInternalServerError, "Không cập nhật được danh mục")
@@ -169,7 +174,7 @@ func (h *CatalogMobileHandler) CreateUnit(w http.ResponseWriter, r *http.Request
 	}
 	item, err := h.svc.CreateUnit(body.Name, slug, status)
 	if err != nil {
-		adapter.Fail(w, http.StatusBadRequest, "Không tạo được đơn vị tính")
+		adapter.Fail(w, http.StatusBadRequest, userMessage(err, "Không tạo được đơn vị tính"))
 		return
 	}
 	adapter.Created(w, "unit created", toUnitDto(*item))
@@ -190,6 +195,11 @@ func (h *CatalogMobileHandler) UpdateUnit(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		if errors.Is(err, product.ErrNotFound) {
 			adapter.Fail(w, http.StatusNotFound, "Không tìm thấy đơn vị tính")
+			return
+		}
+		var invalid *product.ValidationError
+		if errors.As(err, &invalid) {
+			adapter.Fail(w, http.StatusBadRequest, invalid.Msg)
 			return
 		}
 		adapter.Fail(w, http.StatusInternalServerError, "Không cập nhật được đơn vị tính")

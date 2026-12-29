@@ -1903,7 +1903,7 @@ paths:
       tags: [Quản trị · Tài khoản]
       summary: Tạo tài khoản (chỉ chủ hộ)
       operationId: adminCreateUser
-      description: '`role` mặc định `staff`.'
+      description: '`role` mặc định `staff`. Mật khẩu ít nhất 6 ký tự.'
       requestBody:
         required: true
         content:
@@ -1985,7 +1985,7 @@ paths:
       tags: [Quản trị · Tài khoản]
       summary: Sửa, khoá tài khoản (chỉ chủ hộ)
       operationId: adminUpdateUser
-      description: 'Trường không gửi thì giữ nguyên. `active: false` để khoá đăng nhập.'
+      description: 'Trường không gửi thì giữ nguyên. `active: false` khoá tài khoản và ngắt ngay phiên đang đăng nhập. `password` đặt lại mật khẩu và đăng xuất tài khoản đó trên mọi máy. Không khoá hay hạ quyền được chủ hộ cuối cùng.'
       parameters:
       - name: id
         in: path
@@ -2187,7 +2187,7 @@ paths:
       tags: [Quản trị · Sản phẩm]
       summary: Xoá danh mục
       operationId: adminDeleteCategory
-      description: Xoá mềm. Id không tồn tại vẫn trả 200.
+      description: Xoá mềm.
       parameters:
       - name: id
         in: path
@@ -2209,6 +2209,12 @@ paths:
                     error: {type: string, nullable: true, example: null}
                     pagination: {type: object, nullable: true, example: null}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: category not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: category not found, data: null, error: not found, pagination: null}
   /v1/products:
     get:
       tags: [Quản trị · Sản phẩm]
@@ -3422,11 +3428,11 @@ paths:
                     error: {type: string, nullable: true, example: null}
                     pagination: {type: object, nullable: true, example: null}
         '400':
-          description: invalid request body (unexpected EOF)
+          description: failed to create expense (amount must be positive)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminEnvelope'}
-              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+              example: {success: false, message: failed to create expense, data: null, error: amount must be positive, pagination: null}
         '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/expenses/{id}:
     get:
@@ -3493,11 +3499,11 @@ paths:
                     error: {type: string, nullable: true, example: null}
                     pagination: {type: object, nullable: true, example: null}
         '400':
-          description: invalid request body (unexpected EOF)
+          description: failed to update expense (amount must be positive)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminEnvelope'}
-              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+              example: {success: false, message: failed to update expense, data: null, error: amount must be positive, pagination: null}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404':
           description: expense not found (not found)
@@ -3509,7 +3515,7 @@ paths:
       tags: [Quản trị · Chi phí]
       summary: Xoá chi phí
       operationId: adminDeleteExpense
-      description: Xoá mềm. Id không tồn tại vẫn trả 200.
+      description: Xoá mềm.
       parameters:
       - name: id
         in: path
@@ -3531,6 +3537,12 @@ paths:
                     error: {type: string, nullable: true, example: null}
                     pagination: {type: object, nullable: true, example: null}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: expense not found (expense not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: expense not found, data: null, error: expense not found, pagination: null}
   /v1/reports/sales:
     get:
       tags: [Quản trị · Báo cáo]
@@ -3706,9 +3718,9 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
     put:
       tags: [Quản trị · Cửa hàng]
-      summary: Sửa thông tin cửa hàng
+      summary: Sửa thông tin cửa hàng (chỉ chủ hộ)
       operationId: adminUpdateSettings
-      description: Trường không gửi thì giữ nguyên.
+      description: 'Trường không gửi thì giữ nguyên. `name` từ 1 đến 120 ký tự, `phone` để `""` để xoá, `currency` là mã 3 chữ cái.'
       requestBody:
         required: true
         content:
@@ -3728,12 +3740,18 @@ paths:
                     error: {type: string, nullable: true, example: null}
                     pagination: {type: object, nullable: true, example: null}
         '400':
-          description: invalid request body (unexpected EOF)
+          description: failed to update settings (invalid shop phone)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminEnvelope'}
-              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+              example: {success: false, message: failed to update settings, data: null, error: invalid shop phone, pagination: null}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
   /healthz:
     get:
       tags: [Hệ thống]
@@ -4003,7 +4021,7 @@ components:
         task_name: {type: string, example: Nhổ cỏ}
         task_date: {type: string, description: YYYY-MM-DD, example: '2026-12-29', nullable: true}
         task_type: {type: string, example: Chăm sóc, nullable: true}
-        status: {type: integer, description: '0 = chưa làm, khác 0 = xong', example: 0, enum: [0, 1]}
+        status: {type: integer, description: '0 = chưa làm, 2 = đang làm, 1 = xong', example: 0, enum: [0, 1, 2]}
         cost: {type: string, example: '50000', nullable: true}
         description: {type: string, example: Luống A, nullable: true}
     PlantingScheduleWrite:
@@ -4135,6 +4153,8 @@ components:
         phone: {type: string, example: '0901000001', nullable: true}
         full_name: {type: string, example: Nguyễn Văn Chủ}
         role: {type: string, example: owner, enum: [owner, staff]}
+        active: {type: boolean, description: 'false = đã khoá, không đăng nhập được', example: true}
+        last_login_at: {type: string, format: date-time, example: '2026-12-29T13:47:56Z', nullable: true}
     Category:
       type: object
       properties:
@@ -4313,6 +4333,7 @@ components:
         status: {type: string, description: Mặc định `draft`. `confirmed` trừ tồn kho ngay, example: draft, enum: [draft, confirmed, packed, delivered, cancelled]}
         discount: {type: integer, description: (VND)}
         paid_amount: {type: integer, description: Bỏ trống = trả đủ (VND), nullable: true}
+        payment_method: {type: string, description: Hình thức của `paid_amount`. Có gửi thì số tiền này được ghi vào `payments` của đơn, example: cash, enum: [cash, bank_transfer, cod]}
         items:
           type: array
           items:
@@ -4320,7 +4341,7 @@ components:
             required: [product_id, quantity]
             properties:
               product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
-              quantity: {type: number, example: 2}
+              quantity: {type: number, description: Lớn hơn 0, example: 2}
               unit_price: {type: integer, description: Bỏ trống = giá bán hiện tại (VND), nullable: true}
           minItems: 1
     Plot:
@@ -4401,7 +4422,7 @@ components:
       type: object
       properties:
         category: {type: string, description: 'seed = giống, fertilizer = phân bón, fuel = xăng dầu, labor = nhân công. Mặc định `other`', example: seed, enum: [seed, fertilizer, fuel, labor, other]}
-        amount: {type: integer, description: (VND), example: 180000}
+        amount: {type: integer, description: Lớn hơn 0 (VND), example: 180000}
         description: {type: string, example: Hạt giống rau muống}
         expense_date: {type: string, description: YYYY-MM-DD hoặc RFC 3339; bỏ trống khi tạo = hôm nay, example: '2026-12-29'}
     ShopSettings:

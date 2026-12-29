@@ -73,6 +73,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			httputil.Fail(w, http.StatusNotFound, "expense not found", err.Error())
 			return
 		}
+		if errors.Is(err, ErrInvalidAmount) || errors.Is(err, ErrInvalidCategory) || errors.Is(err, ErrInvalidDate) {
+			httputil.Fail(w, http.StatusBadRequest, "failed to update expense", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to update expense", err.Error())
 		return
 	}
@@ -81,6 +85,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(chi.URLParam(r, "id")); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httputil.Fail(w, http.StatusNotFound, "expense not found", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to delete expense", err.Error())
 		return
 	}

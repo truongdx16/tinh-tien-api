@@ -54,7 +54,22 @@ func All() []migrate.Migration {
 			Name: "device_tokens and notifications (push reminders)",
 			Up:   up006Notifications,
 		},
+		{
+			ID:   "007_user_session_version",
+			Name: "users.session_version, so a password reset ends open sessions",
+			Up:   up007UserSessionVersion,
+		},
 	}
+}
+
+// up007UserSessionVersion starts everyone at 0, which is also what tokens
+// issued before this count as: nobody is signed out by the upgrade.
+func up007UserSessionVersion(db *gorm.DB) error {
+	exists, err := migrate.ColumnExists(db, "users", "session_version")
+	if err != nil || exists {
+		return err
+	}
+	return migrate.Exec(db, "ALTER TABLE `users` ADD COLUMN `session_version` BIGINT NOT NULL DEFAULT 0")
 }
 
 // up006Notifications: FCM device tokens and the notification log (RefKey

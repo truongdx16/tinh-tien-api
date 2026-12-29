@@ -37,3 +37,16 @@ func (r *Repository) Set(key, value string) error {
 	s.Value = value
 	return r.db.Save(&s).Error
 }
+
+// SetAll saves every value or none.
+func (r *Repository) SetAll(values map[string]string) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		repo := NewRepository(tx)
+		for key, value := range values {
+			if err := repo.Set(key, value); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}

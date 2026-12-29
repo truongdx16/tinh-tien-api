@@ -24,6 +24,13 @@ var (
 	ErrInvalidPhone = errors.New("invalid phone number")
 	// ErrPhoneTaken: another account already signs in with this phone.
 	ErrPhoneTaken = errors.New("phone number already used")
+	// ErrUsernameTaken: another account already has this username.
+	ErrUsernameTaken = errors.New("username already used")
+	// ErrIncompleteUser: username or full name is blank.
+	ErrIncompleteUser = errors.New("username and full name are required")
+	ErrInvalidRole    = errors.New("invalid role")
+	// ErrLastOwner: nobody could manage the accounts any more.
+	ErrLastOwner = errors.New("the last active owner cannot be locked or demoted")
 )
 
 // MinPasswordLength is the shortest password accepted.
@@ -33,6 +40,8 @@ type Claims struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
 	Role     Role   `json:"role"`
+	// Version is User.SessionVersion at sign-in (0 in tokens issued before it existed).
+	Version int `json:"ver,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -94,6 +103,14 @@ func (r *Repository) FindByID(id string) (*User, error) {
 		return nil, err
 	}
 	return &user, nil
+}
+
+func (r *Repository) otherActiveOwners(userID string) (int64, error) {
+	var count int64
+	err := r.db.Model(&User{}).
+		Where("role = ? AND active = ? AND id <> ?", RoleOwner, true, userID).
+		Count(&count).Error
+	return count, err
 }
 
 func (r *Repository) Create(user *User) error {
@@ -207,6 +224,44 @@ func (s *Service) CreateUser(req CreateUserRequest) (*User, error) {
 	return user, nil
 }
 
+// AddUser creates an account from the admin site. Unlike CreateUser, also used
+// for the owner set in the configuration, it checks what was typed.
+func (s *Service) AddUser(req CreateUserRequest) (*User, error) {
+	req.Username = strings.TrimSpace(req.Username)
+	req.FullName = strings.TrimSpace(req.FullName)
+	if req.Username == "" || req.FullName == "" {
+		return nil, ErrIncompleteUser
+	}
+	if req.Role != "" && !req.Role.valid() {
+		return nil, ErrInvalidRole
+	}
+	if len([]rune(req.Password)) < MinPasswordLength {
+		return nil, ErrWeakPassword
+	}
+	if _, err := s.repo.FindByUsername(req.Username); err == nil {
+		return nil, ErrUsernameTaken
+	} else if !errors.Is(err, ErrUserNotFound) {
+		return nil, err
+	}
+	return s.CreateUser(req)
+}
+
+// CurrentUser is the account behind a token as it is now: nil when it was
+// locked or removed, or its password was reset, after signing in.
+func (s *Service) CurrentUser(claims *Claims) (*User, error) {
+	user, err := s.repo.FindByID(claims.UserID)
+	if errors.Is(err, ErrUserNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !user.Active || user.SessionVersion != claims.Version {
+		return nil, nil
+	}
+	return user, nil
+}
+
 func (s *Service) ListUsers(page, pageSize int) ([]User, int64, error) {
 	return s.repo.List(page, pageSize)
 }
@@ -220,8 +275,18 @@ func (s *Service) UpdateUser(id string, req UpdateUserRequest) (*User, error) {
 	if err != nil {
 		return nil, err
 	}
+	if req.FullName != nil && strings.TrimSpace(*req.FullName) == "" {
+		return nil, ErrIncompleteUser
+	}
+	if req.Role != nil && !req.Role.valid() {
+		return nil, ErrInvalidRole
+	}
+	if req.Password != nil && *req.Password != "" && len([]rune(*req.Password)) < MinPasswordLength {
+		return nil, ErrWeakPassword
+	}
+	wasOwner := user.Role == RoleOwner && user.Active
 	if req.FullName != nil {
-		user.FullName = *req.FullName
+		user.FullName = strings.TrimSpace(*req.FullName)
 	}
 	if req.Phone != nil {
 		if user.Phone, err = s.checkPhone(*req.Phone, id); err != nil {
@@ -234,12 +299,22 @@ func (s *Service) UpdateUser(id string, req UpdateUserRequest) (*User, error) {
 	if req.Active != nil {
 		user.Active = *req.Active
 	}
+	if wasOwner && (user.Role != RoleOwner || !user.Active) {
+		others, err := s.repo.otherActiveOwners(id)
+		if err != nil {
+			return nil, err
+		}
+		if others == 0 {
+			return nil, ErrLastOwner
+		}
+	}
 	if req.Password != nil && *req.Password != "" {
 		hash, err := bcrypt.GenerateFromPassword([]byte(*req.Password), bcrypt.DefaultCost)
 		if err != nil {
 			return nil, err
 		}
 		user.PasswordHash = string(hash)
+		user.SessionVersion++ // whoever knew the old password is signed out
 	}
 	if err := s.repo.Update(user); err != nil {
 		return nil, err
@@ -331,6 +406,7 @@ func (s *Service) generateToken(user *User) (string, time.Time, error) {
 		UserID:   user.ID.String(),
 		Username: user.Username,
 		Role:     user.Role,
+		Version:  user.SessionVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   user.ID.String(),
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
@@ -349,5 +425,8 @@ func toUserResponse(u *User) UserResponse {
 		Phone:    u.Phone,
 		FullName: u.FullName,
 		Role:     u.Role,
+
+		Active:      u.Active,
+		LastLoginAt: u.LastLoginAt,
 	}
 }

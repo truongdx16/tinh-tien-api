@@ -2,12 +2,15 @@ package customer
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 var ErrNotFound = errors.New("customer not found")
+
+var ErrNameRequired = errors.New("customer name is required")
 
 // ErrWalkInProtected: the walk-in customer is used by every counter sale and
 // cannot be deleted.
@@ -160,6 +163,9 @@ func NewService(repo *Repository) *Service {
 }
 
 func (s *Service) Create(req CreateCustomerRequest) (*Customer, error) {
+	if strings.TrimSpace(req.Name) == "" {
+		return nil, ErrNameRequired
+	}
 	c := &Customer{
 		Code:     req.Code,
 		Name:     req.Name,
@@ -181,6 +187,9 @@ func (s *Service) Update(id string, req UpdateCustomerRequest) (*Customer, error
 		c.Code = *req.Code
 	}
 	if req.Name != nil {
+		if strings.TrimSpace(*req.Name) == "" {
+			return nil, ErrNameRequired
+		}
 		c.Name = *req.Name
 	}
 	if req.Phone != nil {

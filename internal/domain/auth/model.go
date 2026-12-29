@@ -13,6 +13,8 @@ const (
 	RoleStaff Role = "staff"
 )
 
+func (r Role) valid() bool { return r == RoleOwner || r == RoleStaff }
+
 type User struct {
 	model.Base
 	Username string `gorm:"uniqueIndex;size:64;not null" json:"username"`
@@ -24,4 +26,7 @@ type User struct {
 	Role         Role       `gorm:"size:16;not null" json:"role"`
 	Active       bool       `gorm:"not null;default:true" json:"active"`
 	LastLoginAt  *time.Time `json:"last_login_at,omitempty"`
+	// SessionVersion is copied into every token; raising it signs the account
+	// out everywhere.
+	SessionVersion int `gorm:"not null;default:0" json:"-"`
 }

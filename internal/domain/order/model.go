@@ -32,6 +32,20 @@ const (
 	PaymentCOD  PaymentMethod = "cod"
 )
 
+func (s Status) valid() bool {
+	switch s {
+	case StatusDraft, StatusConfirmed, StatusPacked, StatusDelivered, StatusCancelled:
+		return true
+	}
+	return false
+}
+
+func (f FulfillmentType) valid() bool { return f == FulfillmentPickup || f == FulfillmentDelivery }
+
+func (m PaymentMethod) valid() bool {
+	return m == PaymentCash || m == PaymentBank || m == PaymentCOD
+}
+
 type Order struct {
 	model.Base
 	CustomerID      *string            `gorm:"type:uuid;index" json:"customer_id"`

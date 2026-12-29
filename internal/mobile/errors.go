@@ -23,11 +23,13 @@ var domainMessages = []struct {
 	{order.ErrInvalidStatus, "Không thể chuyển đơn hàng sang trạng thái này"},
 	{order.ErrOrderClosed, "Đơn hàng đã hoàn thành hoặc đã huỷ, không thể sửa"},
 	{order.ErrPaymentExceedsTotal, "Số tiền thanh toán vượt quá số tiền còn nợ"},
+	{order.ErrInvalidItem, "Số lượng phải lớn hơn 0"},
 	{order.ErrNotFound, "Không tìm thấy đơn hàng"},
 	{order.ErrInvalidClientID, "Mã đơn hàng không hợp lệ"},
 	{order.ErrInvalidCreatedAt, "Ngày bán của đơn không hợp lệ (quá cũ hoặc ở tương lai)"},
 	{product.ErrNotFound, "Không tìm thấy sản phẩm"},
 	{customer.ErrNotFound, "Không tìm thấy khách hàng"},
+	{customer.ErrNameRequired, "Vui lòng nhập tên khách hàng"},
 	{inventory.ErrInsufficient, "Không đủ hàng trong kho"},
 	{planting.ErrNotFound, "Không tìm thấy lịch gieo trồng"},
 	{planting.ErrVegetableNameRequired, "Vui lòng nhập tên giống cây"},
@@ -39,6 +41,10 @@ func userMessage(err error, fallback string) string {
 		if errors.Is(err, m.err) {
 			return m.msg
 		}
+	}
+	var invalid *product.ValidationError
+	if errors.As(err, &invalid) {
+		return invalid.Msg
 	}
 	return fallback
 }

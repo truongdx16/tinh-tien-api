@@ -1,5 +1,25 @@
 package settings
 
+import (
+	"errors"
+	"regexp"
+	"strings"
+)
+
+var (
+	ErrInvalidName     = errors.New("shop name must have 1 to 120 characters")
+	ErrInvalidPhone    = errors.New("invalid shop phone")
+	ErrInvalidCurrency = errors.New("currency must be a 3-letter code")
+)
+
+const maxNameLength = 120
+
+var (
+	// Loose on purpose: landlines and hotlines are fine too.
+	phonePattern    = regexp.MustCompile(`^\+?[0-9][0-9 .()-]{5,30}$`)
+	currencyPattern = regexp.MustCompile(`^[A-Z]{3}$`)
+)
+
 type Service struct {
 	repo *Repository
 }
@@ -36,20 +56,12 @@ func (s *Service) GetShopSettingsDisplay() (*ShopSettings, error) {
 }
 
 func (s *Service) UpdateShopSettings(req UpdateSettingsRequest) (*ShopSettings, error) {
-	if req.Name != nil {
-		if err := s.repo.Set(KeyShopName, *req.Name); err != nil {
-			return nil, err
-		}
+	values, err := req.clean()
+	if err != nil {
+		return nil, err
 	}
-	if req.Phone != nil {
-		if err := s.repo.Set(KeyShopPhone, *req.Phone); err != nil {
-			return nil, err
-		}
-	}
-	if req.Currency != nil {
-		if err := s.repo.Set(KeyCurrency, *req.Currency); err != nil {
-			return nil, err
-		}
+	if err := s.repo.SetAll(values); err != nil {
+		return nil, err
 	}
 	return s.GetShopSettingsDisplay()
 }
@@ -90,4 +102,31 @@ func (s *Service) SeedDefaults(name, phone, currency string) error {
 		}
 	}
 	return nil
+}
+
+// clean trims what was typed and checks it. nil fields stay nil (unchanged).
+func (req UpdateSettingsRequest) clean() (map[string]string, error) {
+	values := map[string]string{}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" || len([]rune(name)) > maxNameLength {
+			return nil, ErrInvalidName
+		}
+		values[KeyShopName] = name
+	}
+	if req.Phone != nil {
+		phone := strings.TrimSpace(*req.Phone)
+		if phone != "" && !phonePattern.MatchString(phone) {
+			return nil, ErrInvalidPhone
+		}
+		values[KeyShopPhone] = phone
+	}
+	if req.Currency != nil {
+		currency := strings.ToUpper(strings.TrimSpace(*req.Currency))
+		if !currencyPattern.MatchString(currency) {
+			return nil, ErrInvalidCurrency
+		}
+		values[KeyCurrency] = currency
+	}
+	return values, nil
 }

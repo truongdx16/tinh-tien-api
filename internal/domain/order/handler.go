@@ -51,7 +51,8 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	item, err := h.svc.Create(req, userID)
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrEmptyItems):
+		case errors.Is(err, ErrEmptyItems), errors.Is(err, ErrInvalidItem),
+			errors.Is(err, ErrInvalidMethod), errors.Is(err, ErrInvalidOrder):
 			httputil.Fail(w, http.StatusBadRequest, "invalid order", err.Error())
 		case errors.Is(err, inventory.ErrInsufficient):
 			httputil.Fail(w, http.StatusConflict, "insufficient stock", err.Error())
@@ -114,7 +115,8 @@ func (h *Handler) AddPayment(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, ErrNotFound):
 			httputil.Fail(w, http.StatusNotFound, "order not found", err.Error())
-		case errors.Is(err, ErrPaymentExceedsTotal), errors.Is(err, ErrInvalidStatus):
+		case errors.Is(err, ErrPaymentExceedsTotal), errors.Is(err, ErrInvalidStatus),
+			errors.Is(err, ErrInvalidAmount), errors.Is(err, ErrInvalidMethod):
 			httputil.Fail(w, http.StatusBadRequest, "invalid payment", err.Error())
 		default:
 			httputil.Fail(w, http.StatusInternalServerError, "failed to add payment", err.Error())

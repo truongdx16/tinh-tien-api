@@ -76,6 +76,9 @@ type MobileOrderWriteBody struct {
 func (b MobileOrderWriteBody) orderItems() []order.OrderItemRequest {
 	items := make([]order.OrderItemRequest, 0, len(b.Items))
 	for _, it := range b.Items {
+		if it.Quantity == 0 {
+			continue // a line set to 0 is a line taken off the order
+		}
 		items = append(items, order.OrderItemRequest{
 			ProductID: it.ProductID,
 			Quantity:  it.Quantity,

@@ -16,6 +16,14 @@ const (
 	CategoryOther      Category = "other"
 )
 
+func (c Category) valid() bool {
+	switch c {
+	case CategorySeed, CategoryFertilizer, CategoryFuel, CategoryLabor, CategoryOther:
+		return true
+	}
+	return false
+}
+
 type Expense struct {
 	model.Base
 	Category    Category  `gorm:"size:32;not null" json:"category"`

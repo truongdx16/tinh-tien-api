@@ -63,8 +63,15 @@ func (r *Repository) CreateUnit(u *Unit) error {
 	return r.createRow(u, u.Active)
 }
 
+// UpdateUnit also renames the unit on its products, which keep a copy of the
+// name. Past orders keep the name they were sold with.
 func (r *Repository) UpdateUnit(u *Unit) error {
-	return r.db.Save(u).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Save(u).Error; err != nil {
+			return err
+		}
+		return tx.Model(&Product{}).Where("unit_id = ? AND unit <> ?", u.ID, u.Name).Update("unit", u.Name).Error
+	})
 }
 
 func (r *Repository) GetUnit(id string) (*Unit, error) {
@@ -100,7 +107,11 @@ func (r *Repository) UpdateCategory(c *Category) error {
 }
 
 func (r *Repository) DeleteCategory(id string) error {
-	return r.db.Delete(&Category{}, "id = ?", id).Error
+	res := r.db.Delete(&Category{}, "id = ?", id)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return res.Error
 }
 
 func (r *Repository) GetCategory(id string) (*Category, error) {
@@ -203,7 +214,7 @@ func (r *Repository) ListProducts(q ProductListQuery) ([]Product, int64, error) 
 	if limit <= 0 {
 		limit = 20
 	}
-	err := query.Preload("Category").Preload("UnitRef").Preload("Categories").Order("name asc").Offset(offset).Limit(limit).Find(&items).Error
+	err := query.Preload("Category").Preload("UnitRef").Preload("Categories").Order("name asc, id").Offset(offset).Limit(limit).Find(&items).Error
 	return items, total, err
 }
 
@@ -276,11 +287,17 @@ func NewService(repo *Repository) *Service {
 // ---- Unit service methods ----
 
 func (s *Service) CreateUnit(name, slug string, status int) (*Unit, error) {
+	if strings.TrimSpace(name) == "" {
+		return nil, &ValidationError{"Tên đơn vị tính không được để trống"}
+	}
 	u := &Unit{Name: name, Slug: slug, Active: status == 1}
 	return u, s.repo.CreateUnit(u)
 }
 
 func (s *Service) UpdateUnit(id string, name *string, slug *string, status *int) (*Unit, error) {
+	if name != nil && strings.TrimSpace(*name) == "" {
+		return nil, &ValidationError{"Tên đơn vị tính không được để trống"}
+	}
 	u, err := s.repo.GetUnit(id)
 	if err != nil {
 		return nil, err
@@ -306,6 +323,9 @@ func (s *Service) ListUnits() ([]Unit, error) {
 }
 
 func (s *Service) CreateCategory(req CreateCategoryRequest) (*Category, error) {
+	if strings.TrimSpace(req.Name) == "" {
+		return nil, &ValidationError{"Tên danh mục không được để trống"}
+	}
 	c := &Category{Name: req.Name, Description: req.Description, Active: true}
 	if req.Active != nil {
 		c.Active = *req.Active
@@ -317,6 +337,9 @@ func (s *Service) CreateCategory(req CreateCategoryRequest) (*Category, error) {
 }
 
 func (s *Service) UpdateCategory(id string, req UpdateCategoryRequest) (*Category, error) {
+	if req.Name != nil && strings.TrimSpace(*req.Name) == "" {
+		return nil, &ValidationError{"Tên danh mục không được để trống"}
+	}
 	c, err := s.repo.GetCategory(id)
 	if err != nil {
 		return nil, err

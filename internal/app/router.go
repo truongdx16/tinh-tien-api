@@ -176,7 +176,7 @@ func NewRouter(h Handlers) http.Handler {
 			r.Use(auth.AuthMiddleware(h.AuthSvc))
 
 			r.Get("/settings", h.Settings.Get)
-			r.Put("/settings", h.Settings.Update)
+			r.With(auth.RequireOwner).Put("/settings", h.Settings.Update)
 
 			r.Route("/users", func(r chi.Router) {
 				r.With(auth.RequireOwner).Get("/", h.Auth.ListUsers)

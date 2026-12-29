@@ -225,3 +225,53 @@ func TestCreateKeepsActive(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryInput(t *testing.T) {
+	f := newFixture(t)
+	var invalid *product.ValidationError
+	if _, err := f.svc.CreateCategory(product.CreateCategoryRequest{Name: " "}); !errors.As(err, &invalid) {
+		t.Errorf("create blank: err = %v, want ValidationError", err)
+	}
+	id := f.leaf.ID.String()
+	if _, err := f.svc.UpdateCategory(id, product.UpdateCategoryRequest{Name: ptr("")}); !errors.As(err, &invalid) {
+		t.Errorf("update blank: err = %v, want ValidationError", err)
+	}
+	if err := f.svc.DeleteCategory(id); err != nil {
+		t.Errorf("delete: %v", err)
+	}
+	if err := f.svc.DeleteCategory(id); !errors.Is(err, product.ErrNotFound) {
+		t.Errorf("delete again: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestUnitNameRequired(t *testing.T) {
+	f := newFixture(t)
+	var invalid *product.ValidationError
+	if _, err := f.svc.CreateUnit("  ", "", 1); !errors.As(err, &invalid) {
+		t.Errorf("create blank: err = %v, want ValidationError", err)
+	}
+	if _, err := f.svc.UpdateUnit(f.kg.ID.String(), ptr(""), nil, nil); !errors.As(err, &invalid) {
+		t.Errorf("update blank: err = %v, want ValidationError", err)
+	}
+}
+
+// Products keep a copy of the unit name, so renaming the unit must reach them.
+func TestRenameUnitRenamesItOnProducts(t *testing.T) {
+	f := newFixture(t)
+	id := f.newProduct(t)
+	other, err := f.svc.CreateProduct(product.CreateProductRequest{
+		Name: "Hành lá", Unit: "bó", SellPrice: 5000, UnitID: ptr(f.bunch.ID.String()),
+	})
+	if err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	if _, err := f.svc.UpdateUnit(f.kg.ID.String(), ptr("kilôgam"), nil, nil); err != nil {
+		t.Fatalf("rename unit: %v", err)
+	}
+	if got := f.reload(t, id).Unit; got != "kilôgam" {
+		t.Errorf("product unit = %q, want kilôgam", got)
+	}
+	if got := f.reload(t, other.ID.String()).Unit; got != "bó" {
+		t.Errorf("other product unit = %q, want bó", got)
+	}
+}

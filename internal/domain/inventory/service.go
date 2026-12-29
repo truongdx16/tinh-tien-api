@@ -40,7 +40,7 @@ func (r *Repository) ListBalances(page, pageSize int) ([]Balance, int64, error) 
 	}
 	var items []Balance
 	offset := (page - 1) * pageSize
-	err := r.db.Preload("Product").Order("created_at desc").Offset(offset).Limit(pageSize).Find(&items).Error
+	err := r.db.Preload("Product").Order("created_at desc, id").Offset(offset).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
 
@@ -55,7 +55,7 @@ func (r *Repository) ListMovements(productID string, page, pageSize int) ([]Move
 	}
 	var items []Movement
 	offset := (page - 1) * pageSize
-	err := query.Preload("Product").Order("created_at desc").Offset(offset).Limit(pageSize).Find(&items).Error
+	err := query.Preload("Product").Order("created_at desc, id").Offset(offset).Limit(pageSize).Find(&items).Error
 	return items, total, err
 }
 
@@ -102,6 +102,12 @@ type Service struct {
 
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// WithTx returns the same service working inside tx, so its changes are
+// committed or undone together with the caller's.
+func (s *Service) WithTx(tx *gorm.DB) *Service {
+	return NewService(NewRepository(tx))
 }
 
 func (s *Service) ListBalances(q ListQuery) ([]BalanceResponse, int64, error) {
