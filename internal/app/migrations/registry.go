@@ -2,6 +2,7 @@ package migrations
 
 import (
 	"gorm.io/gorm"
+
 	"tinh-tien-api/internal/domain/auth"
 	"tinh-tien-api/internal/domain/crop"
 	"tinh-tien-api/internal/domain/customer"

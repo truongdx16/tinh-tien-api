@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tính Tiền API</title>
+  <style>
+    :root { --bar: 56px; --scalar-custom-header-height: var(--bar); }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+    /* Top bar: who is signed in. Colors come from Scalar, so it follows dark mode. */
+    .bar { position: sticky; top: 0; z-index: 20; height: var(--bar); padding: 0 20px; display: flex; align-items: center; gap: 8px 12px; background: var(--scalar-background-1, #fff); color: var(--scalar-color-1, #1d2a1f); border-bottom: 1px solid var(--scalar-border-color, #dfe7df); }
+    .bar strong { font-size: 16px; margin-right: auto; white-space: nowrap; }
+    .bar form { display: flex; gap: 8px; }
+    .bar button, .bar input { font: inherit; font-size: 14px; }
+    .bar input { width: 140px; padding: 5px 10px; border: 1px solid var(--scalar-border-color, #b9c6ba); border-radius: 6px; background: var(--scalar-background-1, #fff); color: inherit; }
+    .btn { padding: 5px 12px; border: 1px solid var(--scalar-color-accent, #2e7d32); border-radius: 6px; background: none; color: var(--scalar-color-accent, #2e7d32); cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: var(--scalar-background-2, #eef6ee); }
+    .btn.primary { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+    .btn.primary:hover { background: #1b5e20; }
+    .bar :focus-visible { outline: 2px solid var(--scalar-color-accent, #2e7d32); outline-offset: 2px; }
+    #who { font-size: 14px; color: var(--scalar-color-2, #5c6b5f); }
+    #who.error { color: var(--scalar-color-red, #c62828); }
+    #fallback { padding: 40px 20px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 900px) {
+      :root { --bar: 96px; }
+      .bar { flex-wrap: wrap; align-content: center; padding: 0 12px; }
+      .bar form { width: 100%; }
+      .bar input { flex: 1; width: 0; min-width: 0; }
+      #demo { display: flex; gap: 8px; }
+    }
+    @media (max-width: 640px) {
+      .bar.has-demo input, .bar.has-demo .primary { display: none; } /* the demo buttons are enough */
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <strong>Tính Tiền API</strong>
+    <span id="who" role="status">Chưa đăng nhập</span>
+    <form id="login">
+      <span id="demo" hidden>
+        <button class="btn" type="button" data-user="owner" data-pass="owner123">Chủ hộ demo</button>
+        <button class="btn" type="button" data-user="nhanvien" data-pass="staff123">Nhân viên demo</button>
+      </span>
+      <input name="user" aria-label="Tên đăng nhập hoặc số điện thoại" placeholder="Tên đăng nhập" autocomplete="username" required />
+      <input name="pass" type="password" aria-label="Mật khẩu" placeholder="Mật khẩu" autocomplete="current-password" required />
+      <button class="btn primary">Đăng nhập</button>
+    </form>
+    <button id="logout" class="btn" type="button" hidden>Đăng xuất</button>
+  </header>
+  <p id="fallback">Đang tải tài liệu…</p>
+  <div id="app"></div>
+
+  <!-- Scalar, embedded in the API. To upgrade: make scalar-update -->
+  <script src="/api/docs/scalar.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const KEY = "tinhtien-docs-session";
+    const LOGIN = /\/v1\/auth\/login$/;
+
+    // ---- Session: one token for every request sent from the page ----
+    let session = null;
+    let docs = null;
+    try { session = JSON.parse(localStorage.getItem(KEY)); } catch { /* start signed out */ }
+
+    function show(text, isError) {
+      $("who").textContent = text;
+      $("who").classList.toggle("error", !!isError);
+    }
+    function render() {
+      show(session ? `${session.name} (${session.role === "owner" ? "chủ hộ" : "nhân viên"})` : "Chưa đăng nhập");
+      $("login").hidden = !!session;
+      $("logout").hidden = !session;
+    }
+    function setSession(next) {
+      session = next;
+      if (next) localStorage.setItem(KEY, JSON.stringify(next));
+      else localStorage.removeItem(KEY);
+      render();
+      docs?.updateConfiguration(config());
+    }
+    async function signIn(user, pass) {
+      show("Đang đăng nhập…");
+      try {
+        const res = await fetch("/api/v1/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: user, password: pass, device_name: "docs" }),
+        });
+        const body = await res.json();
+        if (!body.success) return show(body.message, true);
+        setSession({ token: body.data.token, name: body.data.user.name, role: body.data.user.role });
+      } catch {
+        show("Không kết nối được API", true);
+      }
+    }
+    $("login").addEventListener("submit", (e) => {
+      e.preventDefault();
+      signIn(e.target.user.value.trim(), e.target.pass.value);
+      e.target.pass.value = "";
+    });
+    $("demo").addEventListener("click", (e) => {
+      const { user, pass } = e.target.dataset;
+      if (user) signIn(user, pass);
+    });
+    $("logout").addEventListener("click", () => setSession(null));
+    // The demo accounts only exist in the local demo database (make run-demo).
+    const isDemo = ["localhost", "127.0.0.1"].includes(location.hostname) && location.port === "2173";
+    $("demo").hidden = !isDemo;
+    document.querySelector(".bar").classList.toggle("has-demo", isDemo);
+    render();
+
+    // ---- Scalar has no Vietnamese; labels not listed here stay in English ----
+    const vi = {
+      common: { description: "Mô tả", path: "Đường dẫn", copyDefault: "Chép giá trị mặc định", copyExample: "Chép ví dụ" },
+      search: {
+        label: "Tìm API", inputLabel: "Nhập từ khoá", open: "Mở tìm kiếm", placeholder: "Tìm API: đơn hàng, /stats…",
+        clear: "Xoá từ khoá", noResults: "Không có API nào khớp", indexing: "Đang lập chỉ mục…", results: "Kết quả tìm kiếm",
+        navigate: "Di chuyển", select: "Chọn", entryHeading: "Mục", entryOperation: "API", entryTag: "Nhóm", entryTagGroup: "Nhóm lớn",
+      },
+      navigation: {
+        introduction: "Giới thiệu", closeGroup: "Đóng nhóm", openGroup: "Mở nhóm", closeMenu: "Đóng menu", openMenu: "Mở menu",
+        operations: "Danh sách API", endpoints: "API của {name}", showAllEndpoints: "Xem mọi API của {name}", collapsed: "Đang thu gọn",
+      },
+      server: { label: "Server", select: "Chọn server" },
+      clientLibraries: { heading: "Mã gọi API", more: "Khác", selectAll: "Chọn ngôn ngữ khác", searchLabel: "Tìm ngôn ngữ", changeClient: "Đổi ngôn ngữ mã mẫu" },
+      operation: {
+        body: "Nội dung", headers: "Header", pathParameters: "Tham số đường dẫn", queryParameters: "Tham số truy vấn",
+        request: "Yêu cầu", requestExample: "Ví dụ gửi lên", requestBody: "Dữ liệu gửi lên", responses: "Kết quả trả về",
+        test: "Gọi thử", testRequest: "Gọi thử", testRequestLoading: "Đang mở…",
+        testRequestLoadFailed: "Không mở được. Hãy tải lại trang.", selectedContentType: "Kiểu dữ liệu", codeSample: "Mã mẫu",
+      },
+      response: { exampleResponses: "Ví dụ trả về", noBody: "Không có nội dung", showSchema: "Xem kiểu dữ liệu", status: "Mã" },
+      schema: {
+        example: "Ví dụ", examples: "Ví dụ", default: "Mặc định", required: "bắt buộc", nullable: "có thể null", enum: "các giá trị",
+        values: "giá trị", format: "Định dạng", type: "Kiểu", unknownType: "không rõ kiểu", emptyObject: "Object rỗng",
+        showSchemaDetails: "Xem chi tiết", showMoreProperties: "Xem thêm {count} trường", showOneMoreProperty: "Xem thêm 1 trường",
+        showAdditionalProperties: "Xem thêm trường", forName: "của {name}", showAllValues: "Xem mọi giá trị", hideValues: "Ẩn bớt",
+        max: "tối đa", min: "tối thiểu", maxLength: "dài tối đa", minLength: "dài tối thiểu", readOnly: "chỉ đọc", writeOnly: "chỉ ghi",
+      },
+      download: { openapi: "Tải file OpenAPI" },
+      models: { label: "Kiểu dữ liệu" },
+      actions: { copied: "Đã chép", copyLink: "Chép liên kết", copyLinkTo: "Chép liên kết tới {name}", copyToClipboard: "Chép liên kết", copyEndpointUrl: "Chép địa chỉ API", copyAsMarkdown: "Chép dạng Markdown", showMore: "Xem thêm" },
+      authentication: { title: "Xác thực", authentication: "xác thực", required: "Cần đăng nhập", optional: "Không bắt buộc đăng nhập", detailsRequired: "Cần đăng nhập", requires: "Cần" },
+      footer: { poweredByScalar: "Dùng Scalar" },
+      apiClient: {
+        addressBar: { send: "Gửi", sendRequest: "Gửi {method} tới {url}", copyUrl: "Chép địa chỉ", path: "Đường dẫn" },
+        addressBarHistory: { requestHistory: "Các lần đã gửi" },
+        header: { closeClient: "Đóng" },
+        requestBlock: { authentication: "Xác thực", variables: "Tham số đường dẫn", headers: "Header", cookies: "Cookie", queryParameters: "Tham số truy vấn", requestBody: "Dữ liệu gửi lên", requestLabel: "Yêu cầu" },
+        responseBlock: { response: "Kết quả", requestFailed: "Không gửi được", requestHeaders: "Header gửi lên", responseHeaders: "Header trả về", body: "Nội dung", networkErrorHelp: "API không chạy, mất mạng, hoặc server chọn khác với server đang mở trang này." },
+        requestCodeSnippet: { codeSnippet: "Mã mẫu" },
+        requestTable: { enabled: "Bật", key: "Tên", value: "Giá trị" },
+        requestTableRow: { key: "Tên", value: "Giá trị", delete: "Xoá", selectFile: "Chọn file" },
+        requestBody: { noBody: "Không có nội dung", selectFile: "Chọn file", undo: "Hoàn tác", none: "Không có", other: "Khác" },
+        requestBodyViewToggle: { schema: "Kiểu", form: "Biểu mẫu", raw: "JSON" },
+        responseBodyToggle: { preview: "Xem trước", raw: "Gốc" },
+        responseBodyDownload: { label: "Tải về", download: "Tải kết quả" },
+        responseCookies: { cookies: "Cookie", noCookies: "Không có cookie" },
+        responseEmpty: { sendRequest: "Gửi yêu cầu" },
+        responseLoadingOverlay: { cancel: "Huỷ" },
+        sectionFilter: { all: "Tất cả", auth: "Xác thực", variables: "Đường dẫn", cookies: "Cookie", headers: "Header", query: "Truy vấn", body: "Nội dung" },
+        operationBlock: { pathParametersRequired: "Hãy điền đủ tham số đường dẫn." },
+        authSelector: { required: "Bắt buộc", optional: "Không bắt buộc" },
+        serverDropdown: { server: "Server:" },
+      },
+    };
+
+    // ---- Scalar ----
+    // Scalar's search is accent-sensitive, but it also looks at operationId,
+    // which it does not show: put the unaccented summary there ("tao don"
+    // finds "Tạo đơn"). The file behind the download link is unchanged.
+    const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+    const searchable = (yaml) => yaml.replace(/^( +summary: )(.+)\n( +operationId: )(\S+)$/gm,
+      (_, key, summary, idKey, id) => `${key}${summary}\n${idKey}${JSON.stringify(`${plain(summary)} ${id}`)}`);
+    async function customFetch(input, init) {
+      const res = await fetch(input, init);
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.pathname !== "/openapi.yaml" || !res.ok) return res;
+      return new Response(searchable(await res.text()), { headers: { "Content-Type": "application/yaml" } });
+    }
+
+    const token = () => session?.token ?? "";
+    const config = () => ({
+      url: "/openapi.yaml",
+      customFetch,
+      documentDownloadType: "direct",
+      authentication: {
+        preferredSecurityScheme: "bearerAuth",
+        securitySchemes: { bearerAuth: { token: token() } }, // shown in the code samples
+      },
+      theme: "default",
+      localization: { locale: "vi", direction: "ltr", translations: vi },
+      metaData: { title: "Tính Tiền API" },
+      defaultHttpClient: { targetKey: "shell", clientKey: "curl" },
+      hideModels: true,
+      persistAuth: false,
+      // Only the page's own API: no AI chat, no upload, no hosted tools.
+      agent: { disabled: true },
+      hideOpenInAiLinks: true,
+      hideClientButton: true,
+      showDeveloperTools: "never",
+      telemetry: false,
+      customCss: `
+        .light-mode { --scalar-color-accent: #2e7d32; --scalar-background-accent: #eef6ee; }
+        .dark-mode { --scalar-color-accent: #81c784; --scalar-background-accent: #1f3a22; }
+        .introduction-section table code, .introduction-section table th { white-space: nowrap; word-break: normal; }
+      `,
+      // Signing in through "Gọi thử" also signs in the page.
+      onResponseReceived: async ({ response, request }) => {
+        const isLogin = LOGIN.test(new URL(request.url).pathname);
+        if (isLogin && response.ok) {
+          const { data } = await response.json();
+          setSession({ token: data.token, name: data.user.name || data.user.full_name, role: data.user.role });
+        } else if (response.status === 401 && session && !isLogin) {
+          setSession(null);
+          show("Phiên đã hết hạn, hãy đăng nhập lại", true);
+        }
+      },
+    });
+    if (window.Scalar) {
+      $("fallback").hidden = true;
+      docs = Scalar.createApiReference("#app", config());
+    } else {
+      $("fallback").textContent = "Không tải được trang tài liệu. Kiểm tra API còn chạy không rồi tải lại trang.";
+    }
+  </script>
+</body>
+</html>

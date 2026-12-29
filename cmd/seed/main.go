@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"tinh-tien-api/internal/app"
 	"tinh-tien-api/internal/pkg/config"
@@ -13,6 +14,7 @@ import (
 
 func main() {
 	migrate := flag.Bool("migrate", false, "run database migrations before seeding")
+	demo := flag.Bool("demo", false, "empty the demo database (name ending in _demo or _test), then load demo data")
 	flag.Parse()
 
 	cfgPath := os.Getenv("CONFIG_PATH")
@@ -23,6 +25,13 @@ func main() {
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
 		log.Fatalf("load config: %v", err)
+	}
+
+	if *demo {
+		if err := seedDemo(cfg); err != nil {
+			log.Fatalf("seed demo: %v", err)
+		}
+		return
 	}
 
 	gormDB, err := db.Connect(cfg.Database.DSN)
@@ -57,4 +66,33 @@ func main() {
 	}
 
 	fmt.Printf("seed completed (owner=%s)\n", opts.OwnerUsername)
+}
+
+// seedDemo creates, migrates and reloads the demo database.
+func seedDemo(cfg *config.Config) error {
+	if os.Getenv("APP_ENV") == "production" {
+		return fmt.Errorf("not allowed when APP_ENV=production")
+	}
+	if err := app.EnsureDemoDatabase(cfg.Database.DSN); err != nil {
+		return err
+	}
+	gormDB, err := db.Connect(cfg.Database.DSN)
+	if err != nil {
+		return err
+	}
+	if err := app.Migrate(gormDB); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	if err := app.SeedDemo(gormDB, cfg, time.Now()); err != nil {
+		return err
+	}
+	fmt.Println("demo data loaded. Accounts:")
+	for _, a := range app.DemoAccounts {
+		note := ""
+		if !a.Active {
+			note = "  (đã khoá, để thử lỗi 403)"
+		}
+		fmt.Printf("  %-9s %s / %s%s\n", a.Role, a.Username, a.Password, note)
+	}
+	return nil
 }

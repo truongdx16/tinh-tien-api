@@ -13,14 +13,31 @@ make run
 ```
 
 API: `http://localhost:2170`  
-Docs: `http://localhost:2170/docs` (Swagger UI)  
+Docs: `http://localhost:2170/docs` (Scalar)  
 Spec: `http://localhost:2170/openapi.yaml`  
 Health: `GET /healthz`  
 Login: `POST /v1/auth/login` with `{"username":"owner","password":"owner123"}`
 
+## Thử API với dữ liệu mẫu
+
+```bash
+make seed-demo   # tạo database tinh_tien_demo và nạp dữ liệu mẫu
+make run-demo    # API demo: http://localhost:2173/docs
+```
+
+| Tài khoản | Mật khẩu | Quyền |
+| --- | --- | --- |
+| `owner` / `0901000001` | `owner123` | Chủ hộ |
+| `nhanvien` / `0901000002` | `staff123` | Nhân viên |
+| `nghiviec` / `0901000003` | `locked123` | Đã khoá (thử lỗi 403) |
+
+Trên trang docs, bấm **Chủ hộ demo** để đăng nhập, mở một API, bấm **Gọi thử** rồi **Gửi**: id trong ví dụ là id của dữ liệu mẫu nên chạy được ngay.
+
+`make seed-demo` **xoá sạch rồi nạp lại** database demo, chạy lại bất cứ lúc nào để về trạng thái ban đầu. Lệnh từ chối chạy nếu tên database không kết thúc bằng `_demo` hoặc `_test`, nên không đụng tới dữ liệu trong `.env`. Dữ liệu gồm 15 sản phẩm, 8 khách, 75 đơn trong 4 tuần (đủ trạng thái, có công nợ), tồn kho, chi phí, lứa trồng, lịch gieo trồng và thông báo.
+
 ## Response format
 
-All JSON API responses use the same envelope:
+`/api/v1` (app Flutter) chỉ có `success`, `message`, `data`. Khung đầy đủ dưới đây là của `/v1`:
 
 ```json
 {
@@ -93,6 +110,7 @@ VPS (không Docker, nginx + systemd, domain `7b.truongdx.dev`): xem [deploy/READ
 - `make migrate` — apply pending DB migrations (code-only, versioned)
 - `make migrate-status` — show applied/pending migrations
 - `make seed` — seed default data (run once after migrate)
+- `make seed-demo` / `make run-demo` — separate demo database and API on port 2173
 - `make run` — start API (runs migrations on startup). Runs `make db-up` first.
 - `make db-up` — make sure the database is up (`scripts/db-up.sh`): opens Docker
   Desktop if needed, starts `DB_CONTAINER` (or docker compose), sets it to
@@ -101,6 +119,8 @@ VPS (không Docker, nginx + systemd, domain `7b.truongdx.dev`): xem [deploy/READ
   Skip with `SKIP_DB_UP=1` for a database outside Docker.
 - `make stop` — stop the API listening on `HTTP_ADDR` (fixes "port already in use")
 - `make test` — run tests
+- `make fmt` — format Go code (goimports + gofumpt); `make fmt-check` only lists
+  the files that need it. One file: `make fmt FMT_PATHS=internal/app/router.go`
 - `make docker-up` — start MariaDB
 
 The API itself also waits for the database for `DB_CONNECT_TIMEOUT` (default

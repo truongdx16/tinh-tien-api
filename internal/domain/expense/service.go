@@ -19,7 +19,7 @@ func NewRepository(db *gorm.DB) *Repository {
 
 func (r *Repository) Create(e *Expense) error { return r.db.Create(e).Error }
 func (r *Repository) Update(e *Expense) error { return r.db.Save(e).Error }
-func (r *Repository) Delete(id string) error { return r.db.Delete(&Expense{}, "id = ?", id).Error }
+func (r *Repository) Delete(id string) error  { return r.db.Delete(&Expense{}, "id = ?", id).Error }
 
 func (r *Repository) Get(id string) (*Expense, error) {
 	var e Expense
@@ -133,7 +133,7 @@ func (s *Service) Update(id string, req UpdateExpenseRequest) (*Expense, error) 
 	return e, s.repo.Update(e)
 }
 
-func (s *Service) Delete(id string) error { return s.repo.Delete(id) }
-func (s *Service) Get(id string) (*Expense, error) { return s.repo.Get(id) }
+func (s *Service) Delete(id string) error                     { return s.repo.Delete(id) }
+func (s *Service) Get(id string) (*Expense, error)            { return s.repo.Get(id) }
 func (s *Service) List(q ListQuery) ([]Expense, int64, error) { return s.repo.List(q) }
 func (s *Service) SumByPeriod(from, to string) (int64, error) { return s.repo.SumByPeriod(from, to) }

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
 	"tinh-tien-api/internal/domain/product"
 	"tinh-tien-api/internal/mobile/adapter"
 	"tinh-tien-api/internal/pkg/httputil"
@@ -48,8 +49,18 @@ type MobileProductWriteBody struct {
 	Quantity    float64  `json:"quantity"`
 	Sensitivity *float64 `json:"sensitivity"`
 	UnitID      *string  `json:"unit_id"`
-	Status      int      `json:"status"`
+	Status      *int     `json:"status"` // nil: see active()
 	CategoryIDs []string `json:"category_ids"`
+}
+
+// active is nil when status is not sent: a new product is then on sale, an
+// existing one keeps its state.
+func (b MobileProductWriteBody) active() *bool {
+	if b.Status == nil {
+		return nil
+	}
+	active := adapter.StatusToBool(*b.Status)
+	return &active
 }
 
 // ---- CatalogMobileHandler ----
@@ -142,7 +153,7 @@ func (h *CatalogMobileHandler) CreateUnit(w http.ResponseWriter, r *http.Request
 	var body struct {
 		Name   string  `json:"name"`
 		Slug   *string `json:"slug"`
-		Status int     `json:"status"`
+		Status *int    `json:"status"` // nil = active
 	}
 	if err := httputil.Decode(r, &body); err != nil {
 		adapter.Fail(w, http.StatusBadRequest, "Dữ liệu gửi lên không hợp lệ")
@@ -152,7 +163,11 @@ func (h *CatalogMobileHandler) CreateUnit(w http.ResponseWriter, r *http.Request
 	if body.Slug != nil {
 		slug = *body.Slug
 	}
-	item, err := h.svc.CreateUnit(body.Name, slug, body.Status)
+	status := 1
+	if body.Status != nil {
+		status = *body.Status
+	}
+	item, err := h.svc.CreateUnit(body.Name, slug, status)
 	if err != nil {
 		adapter.Fail(w, http.StatusBadRequest, "Không tạo được đơn vị tính")
 		return
@@ -268,7 +283,7 @@ func (h *CatalogMobileHandler) CreateProduct(w http.ResponseWriter, r *http.Requ
 		ImageURL:    imageURL,
 		Sensitivity: sensitivity,
 		SellPrice:   int64(math.Round(body.Price)),
-		Active:      body.Status == 1,
+		Active:      body.active(),
 		CategoryIDs: body.CategoryIDs,
 	}
 	if body.UnitID != nil && *body.UnitID != "" {
@@ -302,14 +317,13 @@ func (h *CatalogMobileHandler) UpdateProduct(w http.ResponseWriter, r *http.Requ
 		imageURL = *body.ImageURL
 	}
 	price := int64(math.Round(body.Price))
-	active := body.Status == 1
 	req := product.UpdateProductRequest{
 		UnitID:      body.UnitID,
 		Name:        &body.Name,
 		ImageURL:    &imageURL,
 		Sensitivity: &sensitivity,
 		SellPrice:   &price,
-		Active:      &active,
+		Active:      body.active(),
 		CategoryIDs: body.CategoryIDs,
 	}
 	if body.UnitID != nil && *body.UnitID != "" {

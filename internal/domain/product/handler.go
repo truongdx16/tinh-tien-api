@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
 	"tinh-tien-api/internal/pkg/httputil"
 )
 
@@ -146,6 +147,11 @@ func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 			httputil.Fail(w, http.StatusNotFound, "product not found", err.Error())
 			return
 		}
+		var invalid *ValidationError
+		if errors.As(err, &invalid) {
+			httputil.Fail(w, http.StatusBadRequest, "failed to update product", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to update product", err.Error())
 		return
 	}
@@ -155,6 +161,10 @@ func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if err := h.svc.DeleteProduct(id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httputil.Fail(w, http.StatusNotFound, "product not found", err.Error())
+			return
+		}
 		httputil.Fail(w, http.StatusInternalServerError, "failed to delete product", err.Error())
 		return
 	}

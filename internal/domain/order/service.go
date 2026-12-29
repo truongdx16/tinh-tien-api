@@ -2,12 +2,14 @@ package order
 
 import (
 	"errors"
-	"github.com/google/uuid"
 	"math"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
 	"tinh-tien-api/internal/domain/inventory"
 	"tinh-tien-api/internal/domain/product"
 )

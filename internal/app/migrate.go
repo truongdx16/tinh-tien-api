@@ -2,6 +2,7 @@ package app
 
 import (
 	"gorm.io/gorm"
+
 	"tinh-tien-api/internal/app/migrations"
 	"tinh-tien-api/internal/pkg/migrate"
 )

@@ -1,118 +1,354 @@
-openapi: 3.0.3
+# Nguồn của trang /docs. Sửa tay file này khi đổi API; `go test ./internal/app`
+# báo lỗi nếu route và tài liệu lệch nhau. Id trong ví dụ khớp với seed_demo.go.
+openapi: '3.0.3'
 info:
-  title: Tinh Tien API
+  title: Tính Tiền API
+  version: '1.1.0'
   description: |
-    Household farm business management API.
+    API quản lý bán hàng và canh tác cho hộ trồng rau: sản phẩm, khách hàng, đơn hàng, công nợ, lịch gieo trồng, thống kê.
 
-    ## How to use
-    1. Open Swagger UI at `/docs`
-    2. Call `POST /v1/auth/login` to get a JWT
-    3. Click **Authorize**, paste `Bearer <token>`
-    4. Try other endpoints
+    ## Hai nhóm API
 
-    Spec file: `/openapi.yaml`
-  version: 1.0.0
+    | Nhóm | Dùng cho | Đặc điểm |
+    | --- | --- | --- |
+    | `/api/v1` | App Flutter | Tiền và số lượng là **chuỗi**, `status` là **số**, thông báo lỗi tiếng Việt |
+    | `/v1` | Quản trị, báo cáo | Tiền là **số nguyên**, trạng thái là **chữ**, có thêm `error` và `pagination` |
+
+    Hai nhóm dùng chung dữ liệu và chung token.
+
+    ## Chạy thử ở máy
+
+    ```bash
+    make seed-demo   # tạo database demo riêng và nạp dữ liệu mẫu
+    make run-demo    # mở http://localhost:2173/docs
+    ```
+
+    | Tài khoản | Mật khẩu | Quyền |
+    | --- | --- | --- |
+    | `owner` (0901000001) | `owner123` | Chủ hộ, toàn quyền |
+    | `nhanvien` (0901000002) | `staff123` | Nhân viên: không xoá đơn, không quản lý tài khoản |
+    | `nghiviec` (0901000003) | `locked123` | Đã khoá, để thử lỗi 403 |
+
+    Các tài khoản này chỉ có trong database demo. Id trong ví dụ là id của dữ liệu mẫu, nên bấm **Gọi thử** rồi **Gửi** là chạy được ngay. Muốn đưa dữ liệu về ban đầu thì chạy lại `make seed-demo`.
+
+    ## Quy ước
+
+    - **Xác thực:** header `Authorization: Bearer <token>`, trừ các API ghi không cần đăng nhập.
+    - **Tiền:** đồng Việt Nam, không có phần lẻ.
+    - **Ngày giờ:** `/api/v1` nhận `from`/`to` dạng `YYYY-MM-DD` theo giờ Việt Nam, tính cả ngày `to`. `/v1` so sánh theo UTC, và `to=2026-12-31` nghĩa là đến 00:00 ngày 31.
+    - **Lỗi:** `success: false`, `data: null`. Mọi API đều có thể trả 500 khi server gặp sự cố.
 servers:
-  - url: http://localhost:2170
-    description: Local development
-
+- url: /
+  description: Server đang mở trang này
+- url: http://localhost:2173
+  description: Demo ở máy (make run-demo)
+- url: http://localhost:2170
+  description: Local (make run)
+security:
+- {bearerAuth: []}
 tags:
-  - name: auth
-  - name: catalog
-  - name: customers
-  - name: orders
-  - name: inventory
-  - name: crop
-  - name: reports
-  - name: expenses
-  - name: settings
-
+- name: App · Tài khoản
+  x-displayName: Tài khoản
+  description: Đăng nhập và tài khoản của người dùng
+- name: App · Sản phẩm
+  x-displayName: Sản phẩm
+  description: Danh mục, đơn vị tính, sản phẩm
+- name: App · Khách hàng
+  x-displayName: Khách hàng
+- name: App · Đơn hàng
+  x-displayName: Đơn hàng
+  description: Bán hàng, ghi nợ, đổi trạng thái
+- name: App · Gieo trồng
+  x-displayName: Gieo trồng
+  description: Lịch gieo trồng, phun thuốc, bón phân
+- name: App · Thống kê
+  x-displayName: Thống kê
+- name: App · Khác
+  x-displayName: Khác
+  description: Ảnh, phản hồi, thông báo, phiên bản app
+- name: Quản trị · Tài khoản
+  x-displayName: Tài khoản
+- name: Quản trị · Sản phẩm
+  x-displayName: Sản phẩm
+- name: Quản trị · Khách hàng
+  x-displayName: Khách hàng
+- name: Quản trị · Tồn kho
+  x-displayName: Tồn kho
+- name: Quản trị · Đơn hàng
+  x-displayName: Đơn hàng
+  description: Đơn đủ các bước, có trừ kho và thu tiền
+- name: Quản trị · Canh tác
+  x-displayName: Canh tác
+  description: Luống đất, lứa trồng, thu hoạch
+- name: Quản trị · Chi phí
+  x-displayName: Chi phí
+- name: Quản trị · Báo cáo
+  x-displayName: Báo cáo
+- name: Quản trị · Cửa hàng
+  x-displayName: Cửa hàng
+- name: Hệ thống
+x-tagGroups:
+- name: App Flutter (/api/v1)
+  tags:
+  - App · Tài khoản
+  - App · Sản phẩm
+  - App · Khách hàng
+  - App · Đơn hàng
+  - App · Gieo trồng
+  - App · Thống kê
+  - App · Khác
+- name: Quản trị (/v1)
+  tags:
+  - Quản trị · Tài khoản
+  - Quản trị · Sản phẩm
+  - Quản trị · Khách hàng
+  - Quản trị · Tồn kho
+  - Quản trị · Đơn hàng
+  - Quản trị · Canh tác
+  - Quản trị · Chi phí
+  - Quản trị · Báo cáo
+  - Quản trị · Cửa hàng
+- name: Khác
+  tags:
+  - Hệ thống
 paths:
-  /healthz:
-    get:
-      summary: Health check
-      tags: [auth]
-      security: []
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: ok
-
-  /v1/auth/login:
+  /api/v1/auth/login:
     post:
-      summary: Staff login
-      tags: [auth]
+      tags: [App · Tài khoản]
+      summary: Đăng nhập
+      operationId: mobileLogin
+      description: |
+        Trả về `token` dùng cho mọi API khác (hạn mặc định 30 ngày). Trang docs này tự gắn token sau khi đăng nhập thành công.
+
+        `email` nhận **tên đăng nhập hoặc số điện thoại** (`0901000001`, `0901 000 001`, `+84901000001` đều được).
       security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LoginRequest"
-            example:
-              username: owner
-              password: owner123
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, example: owner}
+                password: {type: string, example: owner123, format: password}
+                device_name: {type: string, description: 'Không bắt buộc, server chưa dùng', example: mobile}
+            examples:
+              owner:
+                summary: Chủ hộ
+                value: {email: owner, password: owner123, device_name: docs}
+              staff:
+                summary: Nhân viên
+                value: {email: nhanvien, password: staff123, device_name: docs}
+              phone:
+                summary: Bằng số điện thoại
+                value: {email: '0901000001', password: owner123, device_name: docs}
+              locked:
+                summary: Tài khoản bị khoá (lỗi 403)
+                value: {email: nghiviec, password: locked123, device_name: docs}
       responses:
-        "200":
-          description: JWT token
+        '200':
+          description: Thành công
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LoginResponse"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-
-  /v1/products:
-    get:
-      summary: List products
-      tags: [catalog]
-      parameters:
-        - $ref: "#/components/parameters/search"
-        - name: category_id
-          in: query
-          schema: { type: string, format: uuid }
-        - name: active
-          in: query
-          schema: { type: boolean }
-      responses:
-        "200":
-          description: OK
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        token: {type: string, example: eyJhbGciOiJIUzI1NiIs...}
+                        user: {$ref: '#/components/schemas/MobileUser'}
+        '400':
+          description: Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Dữ liệu gửi lên không hợp lệ, data: null}
+        '401':
+          description: Sai tên đăng nhập, số điện thoại hoặc mật khẩu
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: 'Sai tên đăng nhập, số điện thoại hoặc mật khẩu', data: null}
+        '403':
+          description: Tài khoản đã bị khoá
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Tài khoản đã bị khoá, data: null}
+  /api/v1/auth/logout:
     post:
-      summary: Create product
-      tags: [catalog]
+      tags: [App · Tài khoản]
+      summary: Đăng xuất
+      operationId: mobileLogout
+      description: 'Server không thu hồi token (JWT không lưu trạng thái): app tự xoá token, token cũ vẫn dùng được đến khi hết hạn.'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/auth/me:
+    get:
+      tags: [App · Tài khoản]
+      summary: Tài khoản đang đăng nhập
+      operationId: mobileGetMe
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileUser'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy người dùng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy người dùng, data: null}
+    put:
+      tags: [App · Tài khoản]
+      summary: Sửa tên, số điện thoại của mình
+      operationId: mobileUpdateMe
+      description: 'Trường không gửi thì giữ nguyên. `phone: ""` để gỡ số điện thoại.'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateProductRequest"
-            example:
-              name: Rau muống
-              unit: kg
-              sell_price: 20000
-              cost_price: 8000
-              active: true
+              type: object
+              properties:
+                name: {type: string, example: Nguyễn Văn Chủ}
+                phone: {type: string, example: '0901000001'}
       responses:
-        "201":
-          description: Created
-
-  /v1/categories:
-    get:
-      summary: List categories
-      tags: [catalog]
-      responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileUser'}
+        '400':
+          description: Số điện thoại không hợp lệ · Tên không được để trống · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Số điện thoại không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy người dùng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy người dùng, data: null}
+        '409':
+          description: Số điện thoại đã được dùng cho tài khoản khác
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Số điện thoại đã được dùng cho tài khoản khác, data: null}
+  /api/v1/auth/change-password:
     post:
-      summary: Create category
-      tags: [catalog]
+      tags: [App · Tài khoản]
+      summary: Đổi mật khẩu
+      operationId: mobileChangePassword
+      description: Mật khẩu mới tối thiểu 6 ký tự và khác mật khẩu hiện tại. Nếu lỡ đổi mật khẩu tài khoản demo, chạy lại `make seed-demo`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: {type: string, example: owner123, format: password}
+                new_password: {type: string, example: owner456, format: password}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '400':
+          description: Mật khẩu hiện tại không đúng · Mật khẩu mới cần ít nhất 6 ký tự và khác mật khẩu hiện tại · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Mật khẩu hiện tại không đúng, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy người dùng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy người dùng, data: null}
+  /api/v1/users:
+    get:
+      tags: [App · Tài khoản]
+      summary: Danh sách tài khoản
+      operationId: mobileListUsers
+      description: Tối đa 200 tài khoản.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/MobileUser'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/categories:
+    get:
+      tags: [App · Sản phẩm]
+      summary: Danh sách danh mục
+      operationId: mobileListCategories
+      description: Gồm cả danh mục đã tắt.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/MobileCategory'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [App · Sản phẩm]
+      summary: Tạo danh mục
+      operationId: mobileCreateCategory
+      description: Danh mục mới luôn ở trạng thái đang dùng. Tên không được trùng.
       requestBody:
         required: true
         content:
@@ -121,79 +357,805 @@ paths:
               type: object
               required: [name]
               properties:
-                name: { type: string }
-                description: { type: string }
+                name: {type: string, example: Nấm}
+                status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
       responses:
-        "201":
-          description: Created
-
-  /v1/customers:
-    get:
-      summary: List customers
-      tags: [customers]
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileCategory'}
+        '400':
+          description: Không tạo được danh mục · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tạo được danh mục, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/categories/{id}:
+    put:
+      tags: [App · Sản phẩm]
+      summary: Sửa danh mục
+      operationId: mobileUpdateCategory
       parameters:
-        - $ref: "#/components/parameters/search"
-      responses:
-        "200":
-          description: OK
-    post:
-      summary: Create customer
-      tags: [customers]
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '20000000-0000-4000-8000-000000000001'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateCustomerRequest"
+              type: object
+              properties:
+                name: {type: string, example: Rau ăn lá}
+                status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
       responses:
-        "201":
-          description: Created
-
-  /v1/orders:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileCategory'}
+        '400':
+          description: Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Dữ liệu gửi lên không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy danh mục
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy danh mục, data: null}
+  /api/v1/units:
     get:
-      summary: List orders
-      tags: [orders]
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [draft, confirmed, packed, delivered, cancelled]
-        - name: customer_id
-          in: query
-          schema: { type: string, format: uuid }
+      tags: [App · Sản phẩm]
+      summary: Danh sách đơn vị tính
+      operationId: mobileListUnits
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/MobileUnit'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     post:
-      summary: Create order
-      tags: [orders]
+      tags: [App · Sản phẩm]
+      summary: Tạo đơn vị tính
+      operationId: mobileCreateUnit
+      description: 'Tên không được trùng. Không gửi `status` thì đơn vị ở trạng thái đang dùng.'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateOrderRequest"
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, example: khay}
+                slug: {type: string, example: khay, nullable: true}
+                status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
       responses:
-        "201":
-          description: Created
-
-  /v1/orders/{id}:
-    get:
-      summary: Get order by ID
-      tags: [orders]
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileUnit'}
+        '400':
+          description: Không tạo được đơn vị tính · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tạo được đơn vị tính, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/units/{id}:
+    put:
+      tags: [App · Sản phẩm]
+      summary: Sửa đơn vị tính
+      operationId: mobileUpdateUnit
       parameters:
-        - $ref: "#/components/parameters/id"
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '30000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, example: kg}
+                slug: {type: string, example: kg}
+                status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileUnit'}
+        '400':
+          description: Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Dữ liệu gửi lên không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn vị tính
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn vị tính, data: null}
+  /api/v1/products:
+    get:
+      tags: [App · Sản phẩm]
+      summary: Danh sách sản phẩm
+      operationId: mobileListProducts
+      description: Sắp theo tên, kèm tồn kho và doanh số.
+      parameters:
+      - name: search
+        in: query
+        description: Tìm theo tên hoặc loại cây
+        schema: {type: string}
+      - name: status
+        in: query
+        description: 1 = đang bán, 0 = ngừng bán; bỏ trống = tất cả
+        schema: {type: integer, enum: [1, 0]}
+      - name: category_id
+        in: query
+        description: Lọc theo danh mục
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/per_page'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        data:
+                          type: array
+                          items: {$ref: '#/components/schemas/MobileProduct'}
+                        current_page: {type: integer, example: 1}
+                        total: {type: integer, description: Không có khi bằng 0, example: 15}
+                        per_page: {type: integer, example: 20}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [App · Sản phẩm]
+      summary: Tạo sản phẩm
+      operationId: mobileCreateProduct
+      description: 'Không gửi `status` thì sản phẩm ở trạng thái đang bán.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileProductWrite'}
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileProduct'}
+        '400':
+          description: Tên sản phẩm không được để trống · Tên sản phẩm tối đa 128 ký tự · Giá bán không được âm · Danh mục không hợp lệ · Đơn vị tính không hợp lệ · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Tên sản phẩm không được để trống, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/products/{id}:
+    get:
+      tags: [App · Sản phẩm]
+      summary: Xem sản phẩm
+      operationId: mobileGetProduct
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileProduct'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy sản phẩm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy sản phẩm, data: null}
+    put:
+      tags: [App · Sản phẩm]
+      summary: Sửa sản phẩm
+      operationId: mobileUpdateProduct
+      description: |
+        Ghi đè toàn bộ: gửi đủ các trường, trường bỏ trống sẽ về mặc định (ví dụ mất ảnh, giá về 0). Riêng `unit_id`, `status` và `category_ids` không gửi thì giữ nguyên; `unit_id` rỗng (`""`) thì bỏ đơn vị.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileProductWrite'}
+            example:
+              name: Rau muống
+              price: 11000
+              sensitivity: 1
+              unit_id: '30000000-0000-4000-8000-000000000002'
+              status: 1
+              category_ids:
+              - '20000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileProduct'}
+        '400':
+          description: Tên sản phẩm không được để trống · Giá bán không được âm · Danh mục không hợp lệ · Đơn vị tính không hợp lệ · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Tên sản phẩm không được để trống, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy sản phẩm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy sản phẩm, data: null}
+    delete:
+      tags: [App · Sản phẩm]
+      summary: Xoá sản phẩm
+      operationId: mobileDeleteProduct
+      description: 'Xoá mềm: đơn hàng cũ vẫn giữ tên và giá.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000015'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy sản phẩm
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy sản phẩm, data: null}
+  /api/v1/customers:
+    get:
+      tags: [App · Khách hàng]
+      summary: Danh sách khách hàng
+      operationId: mobileListCustomers
+      parameters:
+      - name: search
+        in: query
+        description: Tìm theo tên hoặc số điện thoại
+        schema: {type: string}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/per_page'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        data:
+                          type: array
+                          items: {$ref: '#/components/schemas/MobileCustomer'}
+                        current_page: {type: integer, example: 1}
+                        total: {type: integer, description: Không có khi bằng 0, example: 15}
+                        per_page: {type: integer, example: 20}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [App · Khách hàng]
+      summary: Tạo khách hàng
+      operationId: mobileCreateCustomer
+      description: Khách mới luôn ở trạng thái đang dùng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileCustomerWrite'}
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileCustomer'}
+        '400':
+          description: Không tạo được khách hàng · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tạo được khách hàng, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/customers/merge:
+    post:
+      tags: [App · Khách hàng]
+      summary: Gộp khách hàng trùng
+      operationId: mobileMergeCustomers
+      description: |
+        Chuyển mọi đơn của `source_ids` sang `target_id`, bổ sung số điện thoại / địa chỉ / ghi chú còn thiếu, rồi xoá mềm khách nguồn. Không gộp được khách vãng lai làm nguồn.
 
-  /v1/orders/{id}/status:
+        Ví dụ gộp "C. Lan (trùng)" vào "Chị Lan" trong dữ liệu demo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_id, source_ids]
+              properties:
+                target_id: {type: string, example: '50000000-0000-4000-8000-000000000005'}
+                source_ids:
+                  type: array
+                  items: {type: string, example: '50000000-0000-4000-8000-000000000006'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        moved_orders: {type: integer, description: Số đơn đã chuyển, example: 8}
+        '400':
+          description: Không thể gộp các khách hàng này · Dữ liệu không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không thể gộp các khách hàng này, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy khách hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy khách hàng, data: null}
+  /api/v1/customers/{id}:
+    put:
+      tags: [App · Khách hàng]
+      summary: Sửa khách hàng
+      operationId: mobileUpdateCustomer
+      description: Trường không gửi thì giữ nguyên.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID hoặc mã khách (`CUS-0002`)
+        schema: {type: string}
+        example: '50000000-0000-4000-8000-000000000002'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileCustomerWrite'}
+            example:
+              name: Quán cơm Bà Bảy
+              phone: '0912000002'
+              address: '14 Lê Lợi, TP. Huế'
+              status: 1
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileCustomer'}
+        '400':
+          description: Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Dữ liệu gửi lên không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy khách hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy khách hàng, data: null}
+    delete:
+      tags: [App · Khách hàng]
+      summary: Xoá khách hàng
+      operationId: mobileDeleteCustomer
+      description: 'Xoá mềm: đơn hàng và thống kê cũ vẫn giữ tên khách.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID hoặc mã khách
+        schema: {type: string}
+        example: '50000000-0000-4000-8000-000000000008'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy khách hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy khách hàng, data: null}
+        '409':
+          description: Không thể xoá khách vãng lai
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không thể xoá khách vãng lai, data: null}
+  /api/v1/orders:
+    get:
+      tags: [App · Đơn hàng]
+      summary: Danh sách đơn hàng
+      operationId: mobileListOrders
+      description: 'Mới nhất trước, **không phân trang** (tối đa 20.000 đơn): nên gửi `from`/`to` hoặc `limit`.'
+      parameters:
+      - {$ref: '#/components/parameters/from'}
+      - {$ref: '#/components/parameters/to'}
+      - name: status
+        in: query
+        description: 0 = nháp/chờ, 1 = đang xử lý, 2 = hoàn thành, 3 = đã huỷ
+        schema: {type: integer, enum: [0, 1, 2, 3]}
+      - name: customer_id
+        in: query
+        description: UUID hoặc `CUS-0001`
+        schema: {type: string}
+      - name: limit
+        in: query
+        description: Số đơn tối đa
+        schema: {type: integer}
+        example: 20
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/MobileOrder'}
+        '400':
+          description: Ngày không hợp lệ (định dạng YYYY-MM-DD)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Ngày không hợp lệ (định dạng YYYY-MM-DD), data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy khách hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy khách hàng, data: null}
+    post:
+      tags: [App · Đơn hàng]
+      summary: Tạo đơn (bán hàng)
+      operationId: mobileCreateOrder
+      description: |
+        Bán tại quầy: đơn **hoàn thành ngay** (`status: 2`), lấy giá bán hiện tại của sản phẩm và không trừ tồn kho.
+
+        - Bỏ `paid_amount` = khách trả đủ; nhỏ hơn tổng tiền = ghi nợ.
+        - Có `client_id`: gửi lại sẽ nhận 200 cùng đơn đã tạo, không bao giờ tạo trùng.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileOrderWrite'}
+            examples:
+              walkin:
+                summary: Khách vãng lai, trả đủ
+                value:
+                  customer_id: CUS-0001
+                  discount: 0
+                  items:
+                  - product_id: '40000000-0000-4000-8000-000000000001'
+                    quantity: 2
+                  - product_id: '40000000-0000-4000-8000-000000000009'
+                    quantity: 1.5
+              debt:
+                summary: Khách quen, giảm giá, còn nợ
+                value:
+                  customer_id: '50000000-0000-4000-8000-000000000002'
+                  discount: 2000
+                  paid_amount: 20000
+                  items:
+                  - product_id: '40000000-0000-4000-8000-000000000001'
+                    quantity: 2
+                  - product_id: '40000000-0000-4000-8000-000000000009'
+                    quantity: 1.5
+              retry:
+                summary: Có client_id (gửi lần hai để thử chống trùng)
+                value:
+                  client_id: c0000000-0000-4000-8000-000000000001
+                  customer_id: CUS-0001
+                  discount: 0
+                  items:
+                  - product_id: '40000000-0000-4000-8000-000000000001'
+                    quantity: 2
+                  - product_id: '40000000-0000-4000-8000-000000000009'
+                    quantity: 1.5
+      responses:
+        '200':
+          description: Đơn với `client_id` này đã có, trả lại đơn cũ
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '201':
+          description: Đã tạo đơn mới
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '400':
+          description: Đơn hàng phải có ít nhất 1 sản phẩm · Không tìm thấy sản phẩm · Không tìm thấy khách hàng · Mã đơn hàng không hợp lệ · Ngày bán của đơn không hợp lệ (quá cũ hoặc ở tương lai) · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Đơn hàng phải có ít nhất 1 sản phẩm, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/orders/{id}:
+    get:
+      tags: [App · Đơn hàng]
+      summary: Xem đơn hàng
+      operationId: mobileGetOrder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+    put:
+      tags: [App · Đơn hàng]
+      summary: Sửa đơn hàng
+      operationId: mobileUpdateOrder
+      description: Thay toàn bộ dòng hàng, giảm giá và số tiền đã trả. Sản phẩm đã có trong đơn giữ giá cũ. Chỉ sửa được đơn trạng thái 0 hoặc 1.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MobileOrderUpdate'}
+            example:
+              discount: 5000
+              paid_amount: 50000
+              items:
+              - product_id: '40000000-0000-4000-8000-000000000001'
+                quantity: 12
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '400':
+          description: Đơn hàng phải có ít nhất 1 sản phẩm · Không tìm thấy sản phẩm · Không đủ hàng trong kho · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Đơn hàng phải có ít nhất 1 sản phẩm, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+        '409':
+          description: Đơn hàng đã hoàn thành hoặc đã huỷ, không thể sửa
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: 'Đơn hàng đã hoàn thành hoặc đã huỷ, không thể sửa', data: null}
+    delete:
+      tags: [App · Đơn hàng]
+      summary: Xoá đơn hàng (chỉ chủ hộ)
+      operationId: mobileDeleteOrder
+      description: Đơn biến mất khỏi lịch sử và thống kê; hàng đã trừ kho được trả lại.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000005'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: Chỉ quản trị viên mới được xoá đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Chỉ quản trị viên mới được xoá đơn hàng, data: null}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+  /api/v1/orders/{id}/status:
     patch:
-      summary: Update order status
-      tags: [orders]
+      tags: [App · Đơn hàng]
+      summary: Đổi trạng thái đơn
+      operationId: mobileUpdateOrderStatus
+      description: |
+        Các bước cho phép:
+
+        | Từ | Sang |
+        | --- | --- |
+        | 0 nháp | 1, 3 |
+        | 1 đang xử lý | 2, 3 |
+        | 2 hoàn thành | 3 |
+        | 3 đã huỷ | không |
+
+        Chuyển sang 1 sẽ trừ tồn kho; chuyển sang 3 sẽ trả lại hàng đã trừ.
       parameters:
-        - $ref: "#/components/parameters/id"
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000001'
       requestBody:
         required: true
         content:
@@ -202,45 +1164,1511 @@ paths:
               type: object
               required: [status]
               properties:
-                status:
-                  type: string
-                  enum: [draft, confirmed, packed, delivered, cancelled]
+                status: {type: integer, description: '0 = nháp/chờ, 1 = đang xử lý, 2 = hoàn thành, 3 = đã huỷ', example: 1, enum: [0, 1, 2, 3]}
       responses:
-        "200":
-          description: OK
-
-  /v1/orders/{id}/payments:
-    post:
-      summary: Add payment to order
-      tags: [orders]
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '400':
+          description: Trạng thái đơn hàng không hợp lệ · Không đủ hàng trong kho · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Trạng thái đơn hàng không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+        '409':
+          description: Không thể chuyển đơn hàng sang trạng thái này
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không thể chuyển đơn hàng sang trạng thái này, data: null}
+  /api/v1/orders/{id}/cancel:
+    patch:
+      tags: [App · Đơn hàng]
+      summary: Huỷ đơn
+      operationId: mobileCancelOrder
+      description: Tương đương đổi trạng thái sang 3. Huỷ lại đơn đã huỷ vẫn trả 200.
       parameters:
-        - $ref: "#/components/parameters/id"
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000002'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+  /api/v1/planting-schedules:
+    get:
+      tags: [App · Gieo trồng]
+      summary: Danh sách lịch gieo trồng
+      operationId: mobileListPlantingSchedules
+      description: Kèm các lần phun thuốc, bón phân và việc cần làm.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/PlantingSchedule'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [App · Gieo trồng]
+      summary: Tạo lịch gieo trồng
+      operationId: mobileCreatePlantingSchedule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlantingScheduleWrite'}
+            example:
+              vegetable_name: Cải bẹ xanh
+              seed_type: Hạt giống địa phương
+              planting_date: '2026-12-29'
+              expected_harvest_date: '2027-02-05'
+              area: '60'
+              seed_quantity: '100'
+              seed_unit: g
+              location: Luống B
+              expected_yield: '45'
+              seed_cost: '30000'
+              notes: ''
+              status: 0
+              is_harvested: false
+              spray_tasks:
+              - spray_date: '2027-01-10'
+                pesticide_name: Neem Oil
+                quarantine_days: 7
+                quarantine_date: '2027-01-17'
+                cost: '45000'
+              fertilize_tasks:
+              - fertilize_date: '2027-01-05'
+                fertilizer_name: Phân trùn quế
+                amount: '10'
+                unit: kg
+                application_number: 1
+              planting_tasks:
+              - task_name: Tỉa thưa
+                task_date: '2027-01-08'
+                status: 0
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/PlantingSchedule'}
+        '400':
+          description: Vui lòng nhập tên giống cây · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Vui lòng nhập tên giống cây, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/planting-schedules/{id}:
+    get:
+      tags: [App · Gieo trồng]
+      summary: Xem lịch gieo trồng
+      operationId: mobileGetPlantingSchedule
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '90000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/PlantingSchedule'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy lịch gieo trồng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy lịch gieo trồng, data: null}
+    put:
+      tags: [App · Gieo trồng]
+      summary: Sửa lịch gieo trồng
+      operationId: mobileUpdatePlantingSchedule
+      description: 'Ghi đè toàn bộ, **kể cả ba danh sách** `spray_tasks`, `fertilize_tasks`, `planting_tasks`: không gửi là xoá hết.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '90000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlantingScheduleWrite'}
+            example:
+              vegetable_name: Cải bẹ xanh
+              seed_type: Hạt giống địa phương
+              planting_date: '2026-12-29'
+              expected_harvest_date: '2027-02-05'
+              area: '60'
+              seed_quantity: '100'
+              seed_unit: g
+              location: Luống B
+              expected_yield: '45'
+              seed_cost: '30000'
+              notes: ''
+              status: 0
+              is_harvested: false
+              spray_tasks:
+              - spray_date: '2027-01-10'
+                pesticide_name: Neem Oil
+                quarantine_days: 7
+                quarantine_date: '2027-01-17'
+                cost: '45000'
+              fertilize_tasks:
+              - fertilize_date: '2027-01-05'
+                fertilizer_name: Phân trùn quế
+                amount: '10'
+                unit: kg
+                application_number: 1
+              planting_tasks:
+              - task_name: Tỉa thưa
+                task_date: '2027-01-08'
+                status: 0
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/PlantingSchedule'}
+        '400':
+          description: Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Dữ liệu gửi lên không hợp lệ, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy lịch gieo trồng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy lịch gieo trồng, data: null}
+    delete:
+      tags: [App · Gieo trồng]
+      summary: Xoá lịch gieo trồng
+      operationId: mobileDeletePlantingSchedule
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '90000000-0000-4000-8000-000000000004'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy lịch gieo trồng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy lịch gieo trồng, data: null}
+  /api/v1/stats/revenue:
+    get:
+      tags: [App · Thống kê]
+      summary: Doanh thu theo ngày
+      operationId: mobileRevenueStats
+      description: Không tính đơn nháp và đơn huỷ. Ngày theo giờ Việt Nam; ngày không có đơn không xuất hiện.
+      parameters:
+      - {$ref: '#/components/parameters/from'}
+      - {$ref: '#/components/parameters/to'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/RevenueStats'}
+        '400':
+          description: Ngày không hợp lệ (định dạng YYYY-MM-DD)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Ngày không hợp lệ (định dạng YYYY-MM-DD), data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/stats/products:
+    get:
+      tags: [App · Thống kê]
+      summary: Sản phẩm bán chạy
+      operationId: mobileTopProducts
+      description: Không tính đơn nháp và đơn huỷ. Sắp theo doanh thu giảm dần.
+      parameters:
+      - name: limit
+        in: query
+        schema: {type: integer, default: 10}
+      - {$ref: '#/components/parameters/from'}
+      - {$ref: '#/components/parameters/to'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/TopProduct'}
+        '400':
+          description: Ngày không hợp lệ (định dạng YYYY-MM-DD)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Ngày không hợp lệ (định dạng YYYY-MM-DD), data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/stats/customers:
+    get:
+      tags: [App · Thống kê]
+      summary: Doanh thu và công nợ theo khách
+      operationId: mobileCustomerStats
+      description: Không tính đơn nháp và đơn huỷ. Sắp theo doanh thu giảm dần.
+      parameters:
+      - {$ref: '#/components/parameters/from'}
+      - {$ref: '#/components/parameters/to'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/CustomerStat'}
+        '400':
+          description: Ngày không hợp lệ (định dạng YYYY-MM-DD)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Ngày không hợp lệ (định dạng YYYY-MM-DD), data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/stats/customers/{id}:
+    get:
+      tags: [App · Thống kê]
+      summary: Tổng hợp một khách hàng
+      operationId: mobileCustomerSummary
+      description: Không tính đơn nháp và đơn huỷ. Không gửi ngày = từ trước đến nay.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID hoặc mã khách
+        schema: {type: string}
+        example: CUS-0001
+      - {$ref: '#/components/parameters/from'}
+      - {$ref: '#/components/parameters/to'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/CustomerSummary'}
+        '400':
+          description: Ngày không hợp lệ (định dạng YYYY-MM-DD)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Ngày không hợp lệ (định dạng YYYY-MM-DD), data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy khách hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không tìm thấy khách hàng, data: null}
+  /api/v1/media:
+    get:
+      tags: [App · Khác]
+      summary: Danh sách ảnh đã tải lên
+      operationId: mobileListMedia
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Media'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/media/upload:
+    post:
+      tags: [App · Khác]
+      summary: Tải ảnh lên
+      operationId: mobileUploadMedia
+      description: Dùng `file_url` trả về làm `image_url` của sản phẩm.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+                entity_type: {type: string, description: Loại bản ghi gắn với tệp, example: product}
+                entity_id: {type: string, description: Id bản ghi, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Media'}
+        '400':
+          description: Chưa chọn tệp để tải lên · Tệp tải lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Chưa chọn tệp để tải lên, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/feedback:
+    get:
+      tags: [App · Khác]
+      summary: Danh sách phản hồi
+      operationId: mobileListFeedback
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Feedback'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [App · Khác]
+      summary: Gửi phản hồi
+      operationId: mobileCreateFeedback
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreatePaymentRequest"
+              type: object
+              required: [content]
+              properties:
+                content: {type: string, example: Cần thêm nút in hoá đơn.}
+                rating: {type: integer, example: 4, nullable: true}
+                full_name: {type: string, example: Nguyễn Văn Chủ, nullable: true}
       responses:
-        "200":
-          description: OK
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Feedback'}
+        '400':
+          description: Vui lòng nhập nội dung phản hồi · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Vui lòng nhập nội dung phản hồi, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/devices:
+    post:
+      tags: [App · Khác]
+      summary: Đăng ký nhận thông báo
+      operationId: mobileRegisterDevice
+      description: Gọi sau khi đăng nhập và mỗi khi FCM đổi token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string, description: 'FCM token, tối đa 255 ký tự', example: demo-fcm-token-docs}
+                platform: {type: string, example: android, enum: [android, ios]}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        push_enabled: {type: boolean, description: Server đã cấu hình Firebase chưa, example: false}
+        '400':
+          description: Thiếu mã thiết bị nhận thông báo · Dữ liệu gửi lên không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Thiếu mã thiết bị nhận thông báo, data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/devices/{token}:
+    delete:
+      tags: [App · Khác]
+      summary: Huỷ nhận thông báo
+      operationId: mobileUnregisterDevice
+      description: Token không tồn tại vẫn trả 200.
+      parameters:
+      - name: token
+        in: path
+        required: true
+        description: FCM token đã đăng ký
+        schema: {type: string}
+        example: demo-fcm-token-docs
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/notifications:
+    get:
+      tags: [App · Khác]
+      summary: Danh sách thông báo
+      operationId: mobileListNotifications
+      description: Mới nhất trước. Nhắc thu hoạch, việc hôm nay, hết cách ly được tạo tự động mỗi ngày từ 7 giờ.
+      parameters:
+      - name: limit
+        in: query
+        description: Quá 200 sẽ dùng 50
+        schema: {type: integer, default: 50, maximum: 200}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Notification'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/notifications/test:
+    post:
+      tags: [App · Khác]
+      summary: Gửi thông báo thử
+      operationId: mobileSendTestNotification
+      description: Gửi tới các thiết bị của chính mình. Môi trường demo không cấu hình Firebase nên trả 503.
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        sent: {type: integer, description: Số thiết bị đã gửi, example: 1}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Tài khoản chưa có thiết bị nào đăng ký nhận thông báo
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Tài khoản chưa có thiết bị nào đăng ký nhận thông báo, data: null}
+        '502':
+          description: Không gửi được thông báo thử
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Không gửi được thông báo thử, data: null}
+        '503':
+          description: Máy chủ chưa cấu hình gửi thông báo (Firebase)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Máy chủ chưa cấu hình gửi thông báo (Firebase), data: null}
+  /api/v1/app/version:
+    get:
+      tags: [App · Khác]
+      summary: Bản Android mới nhất
+      operationId: mobileAppVersion
+      description: Không cần đăng nhập.
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/AppVersion'}
+        '404':
+          description: Chưa có bản cập nhật
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: Chưa có bản cập nhật, data: null}
+  /v1/auth/login:
+    post:
+      tags: [Quản trị · Tài khoản]
+      summary: Đăng nhập
+      operationId: adminLogin
+      description: Token dùng chung cho cả `/v1` và `/api/v1`. `username` nhận cả số điện thoại.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: {type: string, example: owner}
+                password: {type: string, example: owner123, format: password}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        token: {type: string, example: eyJhbGciOiJIUzI1NiIs...}
+                        expires_in: {type: integer, description: Số giây còn hiệu lực, example: 2591999}
+                        user: {$ref: '#/components/schemas/User'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401':
+          description: login failed (invalid username or password)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: login failed, data: null, error: invalid username or password, pagination: null}
+        '403':
+          description: account inactive (user is inactive)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: account inactive, data: null, error: user is inactive, pagination: null}
+  /v1/users:
+    get:
+      tags: [Quản trị · Tài khoản]
+      summary: Danh sách tài khoản (chỉ chủ hộ)
+      operationId: adminListUsers
+      parameters:
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/User'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+    post:
+      tags: [Quản trị · Tài khoản]
+      summary: Tạo tài khoản (chỉ chủ hộ)
+      operationId: adminCreateUser
+      description: '`role` mặc định `staff`.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password, full_name]
+              properties:
+                username: {type: string, description: Không trùng, example: nhanvien2}
+                password: {type: string, example: staff456, format: password}
+                full_name: {type: string, example: Phạm Văn Hai}
+                phone: {type: string, example: '0901000009', nullable: true}
+                role: {type: string, example: staff, enum: [owner, staff]}
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/User'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: failed to create user (phone number already used)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to create user, data: null, error: phone number already used, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+  /v1/users/{id}:
+    get:
+      tags: [Quản trị · Tài khoản]
+      summary: Xem tài khoản (chỉ chủ hộ)
+      operationId: adminGetUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '10000000-0000-4000-8000-000000000002'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/User'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+        '404':
+          description: user not found (resource not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: user not found, data: null, error: resource not found, pagination: null}
+    patch:
+      tags: [Quản trị · Tài khoản]
+      summary: Sửa, khoá tài khoản (chỉ chủ hộ)
+      operationId: adminUpdateUser
+      description: 'Trường không gửi thì giữ nguyên. `active: false` để khoá đăng nhập.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '10000000-0000-4000-8000-000000000002'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name: {type: string, example: Trần Thị Nhân Viên}
+                phone: {type: string, description: '`""` để gỡ', example: '0901000002'}
+                password: {type: string, format: password}
+                role: {type: string, example: staff, enum: [owner, staff]}
+                active: {type: boolean, example: true}
+            example:
+              full_name: Trần Thị Nhân Viên
+              active: true
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/User'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: forbidden (owner role required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: forbidden, data: null, error: owner role required, pagination: null}
+        '404':
+          description: user not found (resource not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: user not found, data: null, error: resource not found, pagination: null}
+  /v1/categories:
+    get:
+      tags: [Quản trị · Sản phẩm]
+      summary: Danh sách danh mục
+      operationId: adminListCategories
+      parameters:
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Category'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Quản trị · Sản phẩm]
+      summary: Tạo danh mục
+      operationId: adminCreateCategory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, example: Nấm}
+                description: {type: string, example: Nấm tươi}
+                active: {type: boolean, example: true}
+            example:
+              name: Nấm rơm
+              description: Nấm tươi
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Category'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/categories/{id}:
+    get:
+      tags: [Quản trị · Sản phẩm]
+      summary: Xem danh mục
+      operationId: adminGetCategory
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '20000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Category'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: category not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: category not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Sản phẩm]
+      summary: Sửa danh mục
+      operationId: adminUpdateCategory
+      description: Trường không gửi thì giữ nguyên.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '20000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, example: Nấm}
+                description: {type: string, example: Nấm tươi}
+                active: {type: boolean, example: true}
+            example:
+              description: Rau thu hoạch lá, bán trong ngày
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Category'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: category not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: category not found, data: null, error: not found, pagination: null}
+    delete:
+      tags: [Quản trị · Sản phẩm]
+      summary: Xoá danh mục
+      operationId: adminDeleteCategory
+      description: Xoá mềm. Id không tồn tại vẫn trả 200.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '20000000-0000-4000-8000-000000000005'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/products:
+    get:
+      tags: [Quản trị · Sản phẩm]
+      summary: Danh sách sản phẩm
+      operationId: adminListProducts
+      parameters:
+      - {$ref: '#/components/parameters/search'}
+      - name: category_id
+        in: query
+        description: Lọc theo danh mục
+        schema: {type: string, format: uuid}
+      - name: active
+        in: query
+        description: Lọc theo trạng thái
+        schema: {type: boolean}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Product'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Quản trị · Sản phẩm]
+      summary: Tạo sản phẩm
+      operationId: adminCreateProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductWrite'}
+            example:
+              name: Rau dền
+              unit_id: '30000000-0000-4000-8000-000000000002'
+              unit: bó
+              category_id: '20000000-0000-4000-8000-000000000001'
+              category_ids:
+              - '20000000-0000-4000-8000-000000000001'
+              sell_price: 8000
+              cost_price: 3000
+              active: true
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Product'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+      description: Khi tạo cần `name`; `unit` bỏ trống = `kg`, `active` bỏ trống = `true`.
+  /v1/products/{id}:
+    get:
+      tags: [Quản trị · Sản phẩm]
+      summary: Xem sản phẩm
+      operationId: adminGetProduct
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Product'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: product not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: product not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Sản phẩm]
+      summary: Sửa sản phẩm
+      operationId: adminUpdateProduct
+      description: |
+        Trường không gửi thì giữ nguyên; `unit_id` hoặc `category_id` rỗng (`""`) thì bỏ giá trị.
 
+        - Đổi `unit_id` mà không gửi `unit` thì `unit` lấy theo tên đơn vị mới.
+        - Gửi `category_ids` mà không gửi `category_id` thì `category_id` bị xoá.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductWrite'}
+            example:
+              sell_price: 10500
+              cost_price: 4200
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Product'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF) · failed to update product (Đơn vị tính không hợp lệ)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: product not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: product not found, data: null, error: not found, pagination: null}
+    delete:
+      tags: [Quản trị · Sản phẩm]
+      summary: Xoá sản phẩm
+      operationId: adminDeleteProduct
+      description: Xoá mềm. Id không tồn tại hoặc đã xoá trả 404.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '40000000-0000-4000-8000-000000000014'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: product not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: product not found, data: null, error: not found, pagination: null}
+  /v1/customers:
+    get:
+      tags: [Quản trị · Khách hàng]
+      summary: Danh sách khách hàng
+      operationId: adminListCustomers
+      parameters:
+      - {$ref: '#/components/parameters/search'}
+      - name: active
+        in: query
+        description: Lọc theo trạng thái
+        schema: {type: boolean}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Customer'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Quản trị · Khách hàng]
+      summary: Tạo khách hàng
+      operationId: adminCreateCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerWrite'}
+            example:
+              code: CUS-0101
+              name: Tạp hoá Minh Châu
+              phone: '0912000101'
+              address: Chợ An Cựu
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Customer'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/customers/{id}:
+    get:
+      tags: [Quản trị · Khách hàng]
+      summary: Xem khách hàng
+      operationId: adminGetCustomer
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '50000000-0000-4000-8000-000000000002'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Customer'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: customer not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: customer not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Khách hàng]
+      summary: Sửa khách hàng
+      operationId: adminUpdateCustomer
+      description: Trường không gửi thì giữ nguyên.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '50000000-0000-4000-8000-000000000002'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerWrite'}
+            example:
+              notes: Lấy hàng trước 6h sáng
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Customer'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: customer not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: customer not found, data: null, error: not found, pagination: null}
+    delete:
+      tags: [Quản trị · Khách hàng]
+      summary: Xoá khách hàng
+      operationId: adminDeleteCustomer
+      description: Xoá mềm; đơn cũ vẫn giữ tên khách.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '50000000-0000-4000-8000-000000000007'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: customer not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: customer not found, data: null, error: not found, pagination: null}
+        '409':
+          description: walk-in customer cannot be deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: walk-in customer cannot be deleted, data: null, error: walk-in customer cannot be deleted, pagination: null}
   /v1/inventory:
     get:
-      summary: List inventory balances
-      tags: [inventory]
+      tags: [Quản trị · Tồn kho]
+      summary: Tồn kho theo sản phẩm
+      operationId: adminListInventory
+      description: '`low_stock_threshold` chỉ đánh dấu `low_stock`, không lọc bớt danh sách.'
       parameters:
-        - name: low_stock_threshold
-          in: query
-          schema: { type: number }
+      - name: low_stock_threshold
+        in: query
+        description: Ngưỡng sắp hết hàng
+        schema: {type: number}
+        example: 5
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
       responses:
-        "200":
-          description: OK
-
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/InventoryBalance'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/inventory/balance:
+    get:
+      tags: [Quản trị · Tồn kho]
+      summary: Tồn kho một sản phẩm
+      operationId: adminGetInventoryBalance
+      parameters:
+      - name: product_id
+        in: query
+        schema: {type: string, format: uuid}
+        example: '40000000-0000-4000-8000-000000000007'
+        required: true
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/InventoryBalanceDetail'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request (product_id is required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request, data: null, error: product_id is required, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/inventory/movements:
+    get:
+      tags: [Quản trị · Tồn kho]
+      summary: Lịch sử nhập xuất kho
+      operationId: adminListInventoryMovements
+      parameters:
+      - name: product_id
+        in: query
+        description: Bỏ trống = tất cả sản phẩm
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/InventoryMovement'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/inventory/adjustments:
     post:
-      summary: Adjust inventory quantity
-      tags: [inventory]
+      tags: [Quản trị · Tồn kho]
+      summary: Điều chỉnh tồn kho
+      operationId: adminAdjustInventory
+      description: '`quantity` là số **cộng thêm** vào tồn hiện tại; số âm để giảm, khác 0.'
       requestBody:
         required: true
         content:
@@ -249,48 +2677,461 @@ paths:
               type: object
               required: [product_id, quantity]
               properties:
-                product_id: { type: string, format: uuid }
-                quantity: { type: number }
-                note: { type: string }
+                product_id: {type: string, example: '40000000-0000-4000-8000-000000000007', format: uuid}
+                quantity: {type: number, example: 20}
+                note: {type: string, example: Kiểm kho}
       responses:
-        "201":
-          description: Created
-
-  /v1/plots:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/InventoryMovement'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: failed to adjust inventory (product_id and quantity are required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to adjust inventory, data: null, error: product_id and quantity are required, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409':
+          description: insufficient stock (insufficient stock)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: insufficient stock, data: null, error: insufficient stock, pagination: null}
+  /v1/orders:
     get:
-      summary: List plots
-      tags: [crop]
+      tags: [Quản trị · Đơn hàng]
+      summary: Danh sách đơn hàng
+      operationId: adminListOrders
+      parameters:
+      - name: status
+        in: query
+        schema: {type: string, enum: [draft, confirmed, packed, delivered, cancelled]}
+      - name: customer_id
+        in: query
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Order'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     post:
-      summary: Create plot
-      tags: [crop]
+      tags: [Quản trị · Đơn hàng]
+      summary: Tạo đơn hàng
+      operationId: adminCreateOrder
+      description: 'Khác `POST /api/v1/orders`: mặc định là đơn nháp, `confirmed` sẽ trừ tồn kho và báo 409 nếu thiếu (trừ khi `allow_backorder`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderWrite'}
+            example:
+              customer_id: '50000000-0000-4000-8000-000000000002'
+              fulfillment_type: delivery
+              delivery_address: '12 Lê Lợi, TP. Huế'
+              status: confirmed
+              discount: 0
+              paid_amount: 0
+              items:
+              - product_id: '40000000-0000-4000-8000-000000000001'
+                quantity: 3
+              - product_id: '40000000-0000-4000-8000-000000000003'
+                quantity: 1.5
+                unit_price: 28000
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Order'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid order (order must have at least one item)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid order, data: null, error: order must have at least one item, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409':
+          description: insufficient stock (insufficient stock)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: insufficient stock, data: null, error: insufficient stock, pagination: null}
+  /v1/orders/{id}:
+    get:
+      tags: [Quản trị · Đơn hàng]
+      summary: Xem đơn hàng
+      operationId: adminGetOrder
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000003'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Order'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: order not found (order not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: order not found, data: null, error: order not found, pagination: null}
+  /v1/orders/{id}/status:
+    patch:
+      tags: [Quản trị · Đơn hàng]
+      summary: Đổi trạng thái đơn
+      operationId: adminUpdateOrderStatus
+      description: '`draft` → `confirmed` → `packed` → `delivered` (được bỏ qua `packed`); `cancelled` từ mọi bước. `confirmed` trừ tồn kho, `cancelled` trả lại.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000001'
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [name]
+              required: [status]
               properties:
-                name: { type: string }
-                location: { type: string }
-                area_sq_m: { type: number }
+                status: {type: string, example: confirmed, enum: [draft, confirmed, packed, delivered, cancelled]}
       responses:
-        "201":
-          description: Created
-
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Order'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid status transition (invalid status transition)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid status transition, data: null, error: invalid status transition, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: order not found (order not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: order not found, data: null, error: order not found, pagination: null}
+        '409':
+          description: insufficient stock (insufficient stock)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: insufficient stock, data: null, error: insufficient stock, pagination: null}
+  /v1/orders/{id}/payments:
+    post:
+      tags: [Quản trị · Đơn hàng]
+      summary: Thu tiền, trả nợ
+      operationId: adminAddPayment
+      description: Cộng vào `paid_amount`, trừ `balance_due`. Không được vượt số còn nợ.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000003'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: {type: integer, description: Lớn hơn 0 (VND), example: 10000}
+                method: {type: string, description: Mặc định `cash`, example: cash, enum: [cash, bank_transfer, cod]}
+                note: {type: string, example: Trả thêm}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Order'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid payment (payment exceeds balance due)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid payment, data: null, error: payment exceeds balance due, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: order not found (order not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: order not found, data: null, error: order not found, pagination: null}
+  /v1/plots:
+    get:
+      tags: [Quản trị · Canh tác]
+      summary: Danh sách luống, thửa đất
+      operationId: adminListPlots
+      parameters:
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Plot'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Quản trị · Canh tác]
+      summary: Tạo luống, thửa đất
+      operationId: adminCreatePlot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, example: Luống A}
+                location: {type: string, example: 'Phía đông, gần giếng'}
+                area_sq_m: {type: number, description: m², example: 120}
+                description: {type: string, example: 'Đất thịt, có tưới nhỏ giọt'}
+                status: {type: string, description: Chỉ dùng khi sửa, example: active, enum: [active, inactive]}
+            example:
+              name: Luống D
+              location: Ven mương
+              area_sq_m: 50
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Plot'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/plots/{id}:
+    get:
+      tags: [Quản trị · Canh tác]
+      summary: Xem luống, thửa đất
+      operationId: adminGetPlot
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '70000000-0000-4000-8000-000000000001'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Plot'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: plot not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: plot not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Canh tác]
+      summary: Sửa luống, thửa đất
+      operationId: adminUpdatePlot
+      description: Trường không gửi thì giữ nguyên.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '70000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, example: Luống A}
+                location: {type: string, example: 'Phía đông, gần giếng'}
+                area_sq_m: {type: number, description: m², example: 120}
+                description: {type: string, example: 'Đất thịt, có tưới nhỏ giọt'}
+                status: {type: string, description: Chỉ dùng khi sửa, example: active, enum: [active, inactive]}
+            example:
+              description: Đất thịt, có tưới nhỏ giọt
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Plot'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: plot not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: plot not found, data: null, error: not found, pagination: null}
+    delete:
+      tags: [Quản trị · Canh tác]
+      summary: Xoá luống, thửa đất
+      operationId: adminDeletePlot
+      description: Xoá mềm. Id không tồn tại vẫn trả 200.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '70000000-0000-4000-8000-000000000002'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/crop-batches:
     get:
-      summary: List crop batches
-      tags: [crop]
+      tags: [Quản trị · Canh tác]
+      summary: Danh sách lứa trồng
+      operationId: adminListCropBatches
+      parameters:
+      - name: plot_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: status
+        in: query
+        schema: {type: string, enum: [planned, growing, harvested, failed]}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/CropBatch'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     post:
-      summary: Create crop batch
-      tags: [crop]
+      tags: [Quản trị · Canh tác]
+      summary: Tạo lứa trồng
+      operationId: adminCreateCropBatch
+      description: 'Lứa mới có `status: planned`. Trong kết quả tạo, `plot` còn rỗng; xem lại lứa để có đủ.'
       requestBody:
         required: true
         content:
@@ -299,21 +3140,199 @@ paths:
               type: object
               required: [plot_id, crop_name, planted_at]
               properties:
-                plot_id: { type: string, format: uuid }
-                product_id: { type: string, format: uuid }
-                crop_name: { type: string }
-                planted_at: { type: string, example: "2026-08-01" }
-                expected_harvest: { type: string, example: "2026-08-20" }
+                plot_id: {type: string, example: '70000000-0000-4000-8000-000000000001', format: uuid}
+                product_id: {type: string, description: Cần có để báo cáo canh tác khớp sản phẩm, example: '40000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+                crop_name: {type: string, example: Rau muống}
+                planted_at: {type: string, description: YYYY-MM-DD hoặc RFC 3339, example: '2026-12-29'}
+                expected_harvest: {type: string, example: '2027-01-25', nullable: true}
+                note: {type: string, example: Lứa thứ 4}
       responses:
-        "201":
-          description: Created
-
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/CropBatch'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: failed to create batch (invalid date format)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to create batch, data: null, error: invalid date format, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/crop-batches/due-harvests:
+    get:
+      tags: [Quản trị · Canh tác]
+      summary: Lứa sắp đến ngày thu hoạch
+      operationId: adminListDueHarvests
+      description: Gồm cả lứa đã quá hạn mà chưa thu hoạch.
+      parameters:
+      - name: days
+        in: query
+        description: Trong bao nhiêu ngày tới
+        schema: {type: integer, default: 7}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/DueHarvest'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/crop-batches/{id}:
+    get:
+      tags: [Quản trị · Canh tác]
+      summary: Xem lứa trồng
+      operationId: adminGetCropBatch
+      description: Kèm nhật ký và các lần thu hoạch.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '80000000-0000-4000-8000-000000000002'
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/CropBatch'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: batch not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: batch not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Canh tác]
+      summary: Sửa lứa trồng
+      operationId: adminUpdateCropBatch
+      description: 'Trường không gửi thì giữ nguyên. `expected_harvest: ""` để xoá.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '80000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                crop_name: {type: string, example: Rau muống}
+                expected_harvest: {type: string, example: '2027-01-05'}
+                status: {type: string, example: growing, enum: [planned, growing, harvested, failed]}
+                note: {type: string, example: Lùi 2 ngày vì mưa}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/CropBatch'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: batch not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: batch not found, data: null, error: not found, pagination: null}
+  /v1/crop-batches/{id}/activities:
+    post:
+      tags: [Quản trị · Canh tác]
+      summary: Ghi nhật ký canh tác
+      operationId: adminAddCropActivity
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '80000000-0000-4000-8000-000000000001'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, activity_at]
+              properties:
+                type: {type: string, example: water, enum: [sow, water, fertilize, pest, harvest, other]}
+                activity_at: {type: string, example: '2026-12-29'}
+                note: {type: string, example: Tưới buổi sáng}
+      responses:
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/CropActivity'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: failed to add activity (date required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to add activity, data: null, error: date required, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/crop-batches/{id}/harvests:
     post:
-      summary: Record harvest (adds stock)
-      tags: [crop]
+      tags: [Quản trị · Canh tác]
+      summary: Ghi thu hoạch
+      operationId: adminRecordHarvest
+      description: Cộng `quantity` vào tồn kho và chuyển lứa sang `harvested`.
       parameters:
-        - $ref: "#/components/parameters/id"
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '80000000-0000-4000-8000-000000000001'
       requestBody:
         required: true
         content:
@@ -322,239 +3341,1108 @@ paths:
               type: object
               required: [product_id, quantity, harvested_at]
               properties:
-                product_id: { type: string, format: uuid }
-                quantity: { type: number }
-                harvested_at: { type: string, example: "2026-08-17" }
+                product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+                quantity: {type: number, description: Lớn hơn 0, example: 20}
+                harvested_at: {type: string, example: '2026-12-29'}
+                note: {type: string, example: Đợt 1}
       responses:
-        "201":
-          description: Created
-
-  /v1/reports/sales:
-    get:
-      summary: Sales report
-      tags: [reports]
-      parameters:
-        - name: group_by
-          in: query
-          schema:
-            type: string
-            enum: [day, week, month]
-            default: day
-        - name: from
-          in: query
-          schema: { type: string, format: date-time }
-        - name: to
-          in: query
-          schema: { type: string, format: date-time }
-      responses:
-        "200":
-          description: OK
-
-  /v1/reports/receivables:
-    get:
-      summary: Open receivables (công nợ)
-      tags: [reports]
-      responses:
-        "200":
-          description: OK
-
-  /v1/reports/low-stock:
-    get:
-      summary: Low stock alert
-      tags: [reports]
-      parameters:
-        - name: threshold
-          in: query
-          schema: { type: number, default: 5 }
-      responses:
-        "200":
-          description: OK
-
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Harvest'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: failed to record harvest (product_id and quantity required)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: failed to record harvest, data: null, error: product_id and quantity required, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/expenses:
     get:
-      summary: List expenses
-      tags: [expenses]
+      tags: [Quản trị · Chi phí]
+      summary: Danh sách chi phí
+      operationId: adminListExpenses
+      parameters:
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      - name: category
+        in: query
+        schema: {type: string, enum: [seed, fertilizer, fuel, labor, other]}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Expense'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     post:
-      summary: Create expense
-      tags: [expenses]
+      tags: [Quản trị · Chi phí]
+      summary: Tạo chi phí
+      operationId: adminCreateExpense
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [amount, description]
-              properties:
-                category:
-                  type: string
-                  enum: [seed, fertilizer, fuel, labor, other]
-                amount: { type: integer, description: VND đồng }
-                description: { type: string }
-                expense_date: { type: string, example: "2026-08-17" }
+            schema: {$ref: '#/components/schemas/ExpenseWrite'}
+            example:
+              category: fuel
+              amount: 95000
+              description: Xăng máy bơm
+              expense_date: '2026-12-29'
       responses:
-        "201":
-          description: Created
-
+        '201':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Expense'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/expenses/{id}:
+    get:
+      tags: [Quản trị · Chi phí]
+      summary: Xem chi phí
+      operationId: adminGetExpense
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: a0000000-0000-4000-8000-000000000001
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Expense'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: expense not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: expense not found, data: null, error: not found, pagination: null}
+    put:
+      tags: [Quản trị · Chi phí]
+      summary: Sửa chi phí
+      operationId: adminUpdateExpense
+      description: Trường không gửi thì giữ nguyên.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: a0000000-0000-4000-8000-000000000001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ExpenseWrite'}
+            example:
+              amount: 185000
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/Expense'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: expense not found (not found)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: expense not found, data: null, error: not found, pagination: null}
+    delete:
+      tags: [Quản trị · Chi phí]
+      summary: Xoá chi phí
+      operationId: adminDeleteExpense
+      description: Xoá mềm. Id không tồn tại vẫn trả 200.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: a0000000-0000-4000-8000-000000000008
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {type: object, nullable: true, description: Luôn `null`, example: null}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/sales:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Doanh thu theo kỳ
+      operationId: adminSalesReport
+      description: Không gửi `from`/`to` = từ đầu tháng đến giờ. Không tính đơn nháp và đơn huỷ.
+      parameters:
+      - name: group_by
+        in: query
+        schema: {type: string, default: day, enum: [day, week, month]}
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/SalesBucket'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/products:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Doanh thu theo sản phẩm
+      operationId: adminProductReport
+      description: Không gửi `from`/`to` = từ đầu tháng đến giờ. Không tính đơn nháp và đơn huỷ.
+      parameters:
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/ProductStat'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/crops:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Thu hoạch so với đã bán
+      operationId: adminCropReport
+      description: Không gửi `from`/`to` = từ đầu tháng đến giờ. Không tính đơn nháp và đơn huỷ.
+      parameters:
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/CropStat'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/receivables:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Công nợ
+      operationId: adminReceivablesReport
+      description: Mỗi đơn còn nợ một dòng, kể cả đơn nháp; trừ đơn huỷ.
+      parameters:
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/Receivable'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/low-stock:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Cảnh báo sắp hết hàng
+      operationId: adminLowStockReport
+      description: 'Trả về **mọi** sản phẩm có tồn kho; dòng cần chú ý có `low_stock: true`.'
+      parameters:
+      - name: threshold
+        in: query
+        schema: {type: number, default: 5}
+      - {$ref: '#/components/parameters/page'}
+      - {$ref: '#/components/parameters/page_size'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: array
+                      items: {$ref: '#/components/schemas/InventoryBalance'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {$ref: '#/components/schemas/Pagination'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/reports/profit:
+    get:
+      tags: [Quản trị · Báo cáo]
+      summary: Lãi lỗ
+      operationId: adminProfitReport
+      description: Doanh thu trừ chi phí. Không gửi `from`/`to` = từ đầu tháng đến giờ. Không tính đơn nháp và đơn huỷ.
+      parameters:
+      - {$ref: '#/components/parameters/from_utc'}
+      - {$ref: '#/components/parameters/to_utc'}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ProfitSummary'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
   /v1/settings:
     get:
-      summary: Get shop settings
-      tags: [settings]
+      tags: [Quản trị · Cửa hàng]
+      summary: Thông tin cửa hàng
+      operationId: adminGetSettings
       responses:
-        "200":
-          description: OK
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ShopSettings'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     put:
-      summary: Update shop settings
-      tags: [settings]
+      tags: [Quản trị · Cửa hàng]
+      summary: Sửa thông tin cửa hàng
+      operationId: adminUpdateSettings
+      description: Trường không gửi thì giữ nguyên.
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              properties:
-                name: { type: string }
-                phone: { type: string }
-                currency: { type: string, example: VND }
+            schema: {$ref: '#/components/schemas/ShopSettings'}
       responses:
-        "200":
-          description: OK
-
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/ShopSettings'}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
+        '400':
+          description: invalid request body (unexpected EOF)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminEnvelope'}
+              example: {success: false, message: invalid request body, data: null, error: unexpected EOF, pagination: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /healthz:
+    get:
+      tags: [Hệ thống]
+      summary: Kiểm tra API còn chạy
+      operationId: healthz
+      security: []
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/AdminEnvelope'}
+                - type: object
+                  properties:
+                    data:
+                      type: object
+                      properties:
+                        status: {type: string, example: ok}
+                    error: {type: string, nullable: true, example: null}
+                    pagination: {type: object, nullable: true, example: null}
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Paste JWT from POST /v1/auth/login (without the Bearer prefix)
-
+      description: Token từ API đăng nhập (không kèm chữ Bearer)
   parameters:
-    id:
-      name: id
-      in: path
-      required: true
-      schema: { type: string, format: uuid }
-    search:
-      name: search
-      in: query
-      schema: { type: string }
     page:
       name: page
       in: query
-      schema: { type: integer, default: 1 }
+      description: Trang, từ 1
+      schema: {type: integer, default: 1}
+    per_page:
+      name: per_page
+      in: query
+      description: Số dòng mỗi trang
+      schema: {type: integer, default: 20}
     page_size:
       name: page_size
       in: query
-      schema: { type: integer, default: 20, maximum: 100 }
-
+      description: Số dòng mỗi trang, tối đa 100
+      schema: {type: integer, default: 20, maximum: 100}
+    search:
+      name: search
+      in: query
+      description: Tìm gần đúng, không phân biệt hoa thường
+      schema: {type: string}
+    from:
+      name: from
+      in: query
+      description: Từ ngày YYYY-MM-DD, giờ Việt Nam
+      schema: {type: string}
+    to:
+      name: to
+      in: query
+      description: Đến hết ngày YYYY-MM-DD, giờ Việt Nam
+      schema: {type: string}
+    from_utc:
+      name: from
+      in: query
+      description: Từ thời điểm (UTC), ví dụ 2026-12-01
+      schema: {type: string}
+    to_utc:
+      name: to
+      in: query
+      description: Đến thời điểm (UTC). Chỉ ghi ngày = 00:00 ngày đó
+      schema: {type: string}
   responses:
     Unauthorized:
-      description: Missing or invalid token
+      description: Thiếu token, token sai hoặc hết hạn
       content:
         application/json:
-          schema:
-            $ref: "#/components/schemas/ApiResponse"
-
+          schema: {$ref: '#/components/schemas/AdminEnvelope'}
+          example: {success: false, message: unauthorized, data: null, error: missing authorization header, pagination: null}
   schemas:
-    ApiResponse:
+    MobileEnvelope:
+      type: object
+      description: Khung trả về của mọi API `/api/v1`. `message` khi lỗi là câu tiếng Việt, app hiển thị nguyên văn.
+      required: [success, message]
+      properties:
+        success: {type: boolean, example: true}
+        message: {type: string, example: ok}
+        data: {description: Dữ liệu; `null` khi lỗi hoặc không có gì để trả}
+    Pagination:
       type: object
       properties:
-        success: { type: boolean }
-        message: { type: string }
-        data: { nullable: true }
-        error: { nullable: true }
-        pagination:
+        page: {type: integer, example: 1}
+        page_size: {type: integer, example: 20}
+        total: {type: integer, example: 15, format: int64}
+        total_pages: {type: integer, example: 1}
+    AdminEnvelope:
+      type: object
+      description: Khung trả về của mọi API `/v1`, và của lỗi 401 / 404 đường dẫn ở cả hai nhóm.
+      required: [success, message]
+      properties:
+        success: {type: boolean, example: true}
+        message: {type: string, example: ok}
+        data: {description: Dữ liệu; `null` khi lỗi}
+        error: {type: string, nullable: true, description: 'Chi tiết lỗi, `null` khi thành công'}
+        pagination: {description: 'Thông tin trang ở API danh sách, còn lại là `null`'}
+    MobileUser:
+      type: object
+      properties:
+        id: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+        name: {type: string, example: Nguyễn Văn Chủ}
+        email: {type: string, description: 'Tên đăng nhập (`username`), không nhất thiết là email', example: owner}
+        phone: {type: string, example: '0901000001', nullable: true}
+        store_id: {type: string, description: Luôn `null`, nullable: true}
+        role: {type: string, example: owner, enum: [owner, staff]}
+        status: {type: integer, description: '1 = hoạt động, 0 = bị khoá', example: 1, enum: [1, 0]}
+    MobileCategory:
+      type: object
+      properties:
+        id: {type: string, example: '20000000-0000-4000-8000-000000000001', format: uuid}
+        name: {type: string, example: Rau ăn lá}
+        status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
+    MobileUnit:
+      type: object
+      properties:
+        id: {type: string, example: '30000000-0000-4000-8000-000000000001', format: uuid}
+        name: {type: string, example: kg}
+        slug: {type: string, example: kg, nullable: true}
+        status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
+    MobileProduct:
+      type: object
+      properties:
+        id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+        name: {type: string, example: Rau muống}
+        image_url: {type: string, example: 'http://localhost:2173/uploads/demo-rau-muong.png', nullable: true}
+        price: {type: string, description: 'Giá bán (VND, dạng chuỗi)', example: '10000'}
+        quantity: {type: string, description: Tồn kho, example: '30'}
+        sales_quantity: {type: string, description: 'Đã bán, không tính đơn nháp và đơn huỷ', example: '32'}
+        revenue: {type: string, description: 'Doanh thu (VND, dạng chuỗi)', example: '320000'}
+        sensitivity: {type: string, description: Bước tăng giảm số lượng trên màn hình bán hàng, example: '0.1'}
+        status: {type: integer, description: '1 = đang bán, 0 = ngừng bán', example: 1, enum: [1, 0]}
+        unit:
+          type: object
           nullable: true
-          type: object
-          properties:
-            page: { type: integer }
-            page_size: { type: integer }
-            total: { type: integer, format: int64 }
-            total_pages: { type: integer }
-
-    Error:
+          allOf:
+          - {$ref: '#/components/schemas/MobileUnit'}
+        categories:
+          type: array
+          items: {$ref: '#/components/schemas/MobileCategory'}
+    MobileProductWrite:
+      type: object
+      required: [name, price]
+      properties:
+        name: {type: string, description: Tối đa 128 ký tự, example: Cải bẹ xanh}
+        image_url: {type: string, description: '`file_url` nhận từ `POST /media/upload`', example: '', nullable: true}
+        price: {type: number, description: 'Giá bán (VND), không âm; làm tròn đến đồng', example: 16000}
+        quantity: {type: number, description: 'Nhận nhưng bỏ qua: tồn kho chỉ đổi qua `/v1/inventory`', example: 0}
+        sensitivity: {type: number, description: Bỏ trống hoặc 0 = `0.1`, example: 0.1, nullable: true}
+        unit_id: {type: string, example: '30000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        status: {type: integer, description: '1 = đang bán, 0 = ngừng bán', example: 1, enum: [1, 0]}
+        category_ids:
+          type: array
+          items: {type: string, example: '20000000-0000-4000-8000-000000000001', format: uuid}
+    MobileCustomer:
       type: object
       properties:
-        error: { type: string }
-
-    LoginRequest:
-      type: object
-      required: [username, password]
-      properties:
-        username: { type: string }
-        password: { type: string, format: password }
-
-    LoginResponse:
-      type: object
-      properties:
-        token: { type: string }
-        expires_in: { type: integer }
-        user:
-          type: object
-          properties:
-            id: { type: string }
-            username: { type: string }
-            full_name: { type: string }
-            role: { type: string, enum: [owner, staff] }
-
-    CreateProductRequest:
-      type: object
-      required: [name, unit, sell_price]
-      properties:
-        category_id: { type: string, format: uuid }
-        name: { type: string }
-        unit: { type: string, example: kg }
-        sell_price: { type: integer, description: VND đồng }
-        cost_price: { type: integer }
-        description: { type: string }
-        crop_type: { type: string }
-        seasonal: { type: boolean }
-        active: { type: boolean }
-
-    CreateCustomerRequest:
+        id: {type: string, description: 'UUID, riêng khách vãng lai là `CUS-0001`', example: '50000000-0000-4000-8000-000000000002'}
+        code: {type: string, example: CUS-0002, nullable: true}
+        name: {type: string, example: Quán cơm Bà Bảy}
+        phone: {type: string, example: '0912000002', nullable: true}
+        address: {type: string, example: '12 Lê Lợi, TP. Huế', nullable: true}
+        status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
+        is_walk_in: {type: boolean, description: Khách vãng lai, example: false}
+    MobileCustomerWrite:
       type: object
       required: [name]
       properties:
-        name: { type: string }
-        phone: { type: string }
-        address: { type: string }
-        notes: { type: string }
-
-    CreateOrderRequest:
+        code: {type: string, example: CUS-0100, nullable: true}
+        name: {type: string, example: Quán chay An Lạc}
+        phone: {type: string, example: '0912000100', nullable: true}
+        address: {type: string, example: '20 Hùng Vương, TP. Huế', nullable: true}
+        status: {type: integer, description: '1 = đang dùng, 0 = đã tắt', example: 1, enum: [1, 0]}
+        is_walk_in: {type: boolean, example: false}
+    MobileOrderItem:
+      type: object
+      properties:
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        product_name: {type: string, description: 'Tên lúc bán, không đổi theo sản phẩm', example: Rau muống}
+        unit_name: {type: string, example: bó, nullable: true}
+        unit_price: {type: string, description: 'Giá lúc bán (VND, dạng chuỗi)', example: '10000'}
+        quantity: {type: string, example: '10'}
+        line_total: {type: string, description: 'unit_price × quantity (VND, dạng chuỗi)', example: '100000'}
+    MobileOrder:
+      type: object
+      properties:
+        id: {type: string, example: '60000000-0000-4000-8000-000000000001', format: uuid}
+        customer_id: {type: string, description: UUID hoặc `CUS-0001`, example: '50000000-0000-4000-8000-000000000002', nullable: true}
+        discount: {type: string, description: 'Giảm giá (VND, dạng chuỗi)', example: '0'}
+        revenue: {type: string, description: 'Tổng tiền sau giảm giá (VND, dạng chuỗi)', example: '117500'}
+        paid_amount: {type: string, description: 'Đã trả; còn nợ = revenue − paid_amount (VND, dạng chuỗi)', example: '0'}
+        status: {type: integer, description: '0 = nháp/chờ, 1 = đang xử lý, 2 = hoàn thành, 3 = đã huỷ', example: 0, enum: [0, 1, 2, 3]}
+        created_at: {type: string, description: Giờ Việt Nam, example: '2026-12-29T20:32:25+07:00', format: date-time, nullable: true}
+        updated_at: {type: string, example: '2026-12-29T20:47:25+07:00', format: date-time, nullable: true}
+        customer:
+          type: object
+          nullable: true
+          allOf:
+          - {$ref: '#/components/schemas/MobileCustomer'}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/MobileOrderItem'}
+    MobileOrderLine:
+      type: object
+      required: [product_id, quantity]
+      properties:
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+        quantity: {type: number, example: 2}
+    MobileOrderWrite:
       type: object
       required: [items]
       properties:
-        customer_id: { type: string, format: uuid }
-        fulfillment_type:
-          type: string
-          enum: [pickup, delivery]
-        delivery_address: { type: string }
-        note: { type: string }
-        allow_backorder: { type: boolean }
-        status:
-          type: string
-          enum: [draft, confirmed]
+        client_id: {type: string, description: 'UUID do app tự tạo cho lần bán. Gửi lại cùng giá trị sẽ nhận lại đơn đã tạo, không tạo trùng', format: uuid, nullable: true}
+        created_at: {type: string, description: 'Giờ bán thật, dùng khi gửi đơn bán lúc mất mạng. Không quá 30 ngày trước và không ở tương lai', format: date-time, nullable: true}
+        customer_id: {type: string, description: UUID hoặc `CUS-0001` (khách vãng lai), nullable: true}
+        discount: {type: number, description: 'Giảm giá (VND), tối đa bằng tiền hàng'}
+        paid_amount: {type: number, description: Bỏ trống = trả đủ. Nhỏ hơn tổng tiền = ghi nợ phần còn lại, nullable: true}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/MobileOrderLine'}
+          minItems: 1
+    MobileOrderUpdate:
+      type: object
+      required: [items]
+      properties:
+        discount: {type: number}
+        paid_amount: {type: number, description: Bỏ trống = trả đủ, nullable: true}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/MobileOrderLine'}
+          minItems: 1
+    SprayTask:
+      type: object
+      description: Lần phun thuốc
+      properties:
+        spray_date: {type: string, description: YYYY-MM-DD, example: '2026-12-24', nullable: true}
+        pesticide_name: {type: string, example: Neem Oil, nullable: true}
+        pesticide_type: {type: string, example: Sinh học, nullable: true}
+        dosage: {type: string, example: '20ml/16l', nullable: true}
+        quarantine_date: {type: string, description: Hết cách ly; app chặn thu hoạch trước ngày này, example: '2026-12-31', nullable: true}
+        quarantine_days: {type: integer, example: 7, nullable: true}
+        cost: {type: string, example: '45000', nullable: true}
+        description: {type: string, example: Trị sâu ăn lá, nullable: true}
+    FertilizeTask:
+      type: object
+      description: Lần bón phân
+      properties:
+        fertilize_date: {type: string, description: YYYY-MM-DD, example: '2026-12-19', nullable: true}
+        fertilizer_name: {type: string, example: Phân trùn quế, nullable: true}
+        fertilizer_type: {type: string, example: Hữu cơ, nullable: true}
+        amount: {type: string, example: '15', nullable: true}
+        unit: {type: string, example: kg, nullable: true}
+        application_method: {type: string, example: Rải gốc, nullable: true}
+        application_number: {type: integer, description: Lần bón thứ mấy, example: 1, nullable: true}
+        cost: {type: string, example: '90000', nullable: true}
+        description: {type: string, example: Bón lót, nullable: true}
+    PlantingTask:
+      type: object
+      description: Việc khác
+      properties:
+        task_name: {type: string, example: Nhổ cỏ}
+        task_date: {type: string, description: YYYY-MM-DD, example: '2026-12-29', nullable: true}
+        task_type: {type: string, example: Chăm sóc, nullable: true}
+        status: {type: integer, description: '0 = chưa làm, khác 0 = xong', example: 0, enum: [0, 1]}
+        cost: {type: string, example: '50000', nullable: true}
+        description: {type: string, example: Luống A, nullable: true}
+    PlantingScheduleWrite:
+      type: object
+      description: Các trường số (`area`, `cost`, …) nhận cả số lẫn chuỗi, khi trả về luôn là chuỗi.
+      required: [vegetable_name]
+      properties:
+        vegetable_name: {type: string, example: Rau muống}
+        seed_type: {type: string, example: Hạt lá tre, nullable: true}
+        planting_date: {type: string, description: YYYY-MM-DD, example: '2026-12-07', nullable: true}
+        expected_harvest_date: {type: string, description: YYYY-MM-DD, example: '2027-01-01', nullable: true}
+        actual_harvest_date: {type: string, description: YYYY-MM-DD, example: '2027-01-02', nullable: true}
+        area: {type: string, description: m², example: '120', nullable: true}
+        seed_quantity: {type: string, example: '200', nullable: true}
+        seed_unit: {type: string, example: g, nullable: true}
+        location: {type: string, example: Luống A, nullable: true}
+        expected_yield: {type: string, description: kg, example: '80', nullable: true}
+        actual_yield: {type: string, description: kg, example: '46.5', nullable: true}
+        seed_cost: {type: string, description: VND, example: '60000', nullable: true}
+        notes: {type: string, example: Lứa thứ 3 trong năm, nullable: true}
+        status: {type: integer, description: Trạng thái do app đặt; server chỉ lưu lại, example: 0}
+        is_harvested: {type: boolean, example: false}
+        spray_tasks:
+          type: array
+          items: {$ref: '#/components/schemas/SprayTask'}
+        fertilize_tasks:
+          type: array
+          items: {$ref: '#/components/schemas/FertilizeTask'}
+        planting_tasks:
+          type: array
+          items: {$ref: '#/components/schemas/PlantingTask'}
+    PlantingSchedule:
+      allOf:
+      - type: object
+        properties:
+          id: {type: string, example: '90000000-0000-4000-8000-000000000001', format: uuid}
+      - {$ref: '#/components/schemas/PlantingScheduleWrite'}
+      - type: object
+        properties:
+          created_at: {type: string, example: '2026-12-29'}
+          updated_at: {type: string, example: '2026-12-29'}
+    Media:
+      type: object
+      properties:
+        id: {type: string, example: b0000000-0000-4000-8000-000000000001, format: uuid}
+        file_url: {type: string, example: 'http://localhost:2173/uploads/demo-rau-muong.png'}
+        file_name: {type: string, example: rau-muong.png, nullable: true}
+        file_path: {type: string, example: uploads/demo-rau-muong.png, nullable: true}
+    Feedback:
+      type: object
+      properties:
+        id: {type: integer, description: 'Số nguyên, không phải UUID', example: 1}
+        content: {type: string, example: 'Ứng dụng dễ dùng, tính tiền nhanh.'}
+        rating: {type: integer, example: 5, nullable: true}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time, nullable: true}
+        user_id: {type: integer, description: Luôn `null`, nullable: true}
+    Notification:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, example: harvest_soon, enum: [harvest_soon, harvest_today, harvest_overdue, tasks_today, quarantine_ended]}
+        title: {type: string, example: 'Sắp thu hoạch: Rau muống'}
+        body: {type: string, example: Còn 3 ngày nữa (01/01) đến ngày thu hoạch dự kiến (Luống A).}
+        endpoint: {type: string, description: Màn hình app mở khi chạm vào, example: planting-schedules/90000000-0000-4000-8000-000000000001}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+    AppVersion:
+      type: object
+      properties:
+        version: {type: string, example: '1.0.0'}
+        build: {type: integer, description: versionCode của Android, example: 1}
+        url: {type: string, example: 'http://localhost:2173/uploads/apk/demo.apk'}
+        notes: {type: string, example: Bản phát hành mẫu}
+        min_build: {type: integer, description: Bản cũ hơn số này bắt buộc cập nhật; 0 = không bắt buộc, example: 0}
+        size: {type: integer, description: byte, example: 41}
+        sha256: {type: string, example: '0000000000000000000000000000000000000000000000000000000000000000'}
+        released_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+    RevenueStats:
+      type: object
+      properties:
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              summary_date: {type: string, example: '2026-12-02'}
+              order_count: {type: integer, example: 3}
+              subtotal: {type: string, description: 'Trước giảm giá (VND, dạng chuỗi)', example: '405000'}
+              discount: {type: string, description: '(VND, dạng chuỗi)', example: '2000'}
+              revenue: {type: string, description: 'Sau giảm giá (VND, dạng chuỗi)', example: '403000'}
+        totals:
+          type: object
+          properties:
+            order_count: {type: integer, example: 3}
+            subtotal: {type: string, description: 'Trước giảm giá (VND, dạng chuỗi)', example: '405000'}
+            discount: {type: string, description: '(VND, dạng chuỗi)', example: '2000'}
+            revenue: {type: string, description: 'Sau giảm giá (VND, dạng chuỗi)', example: '403000'}
+    TopProduct:
+      type: object
+      properties:
+        id: {type: string, example: '40000000-0000-4000-8000-000000000006', format: uuid}
+        name: {type: string, example: Hành lá}
+        sales_quantity: {type: string, example: '32'}
+        revenue: {type: string, description: '(VND, dạng chuỗi)', example: '1120000'}
+        price: {type: string, description: 'Giá hiện tại (VND, dạng chuỗi)', example: '35000'}
+    CustomerStat:
+      type: object
+      properties:
+        customer_id: {type: string, example: CUS-0001, nullable: true}
+        customer_name: {type: string, example: Khách vãng lai}
+        order_count: {type: integer, example: 24}
+        revenue: {type: string, description: '(VND, dạng chuỗi)', example: '1809000'}
+        debt: {type: string, description: 'Còn nợ (VND, dạng chuỗi)', example: '0'}
+    CustomerSummary:
+      type: object
+      properties:
+        customer_id: {type: string, description: Đúng giá trị đã gửi trên đường dẫn, example: CUS-0001}
+        order_count: {type: integer, example: 24}
+        revenue: {type: string, description: '(VND, dạng chuỗi)', example: '1809000'}
+        paid: {type: string, description: 'Đã trả (VND, dạng chuỗi)', example: '1809000'}
+        debt: {type: string, description: 'Còn nợ (VND, dạng chuỗi)', example: '0'}
+        average_order: {type: string, description: 'revenue ÷ order_count (VND, dạng chuỗi)', example: '75375'}
+        first_order_at: {type: string, example: '2026-12-02T12:45:00+07:00', format: date-time, nullable: true}
+        last_order_at: {type: string, example: '2026-12-29T19:07:56+07:00', format: date-time, nullable: true}
+    User:
+      type: object
+      properties:
+        id: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+        username: {type: string, example: owner}
+        phone: {type: string, example: '0901000001', nullable: true}
+        full_name: {type: string, example: Nguyễn Văn Chủ}
+        role: {type: string, example: owner, enum: [owner, staff]}
+    Category:
+      type: object
+      properties:
+        id: {type: string, example: '20000000-0000-4000-8000-000000000001', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        name: {type: string, description: Không trùng, example: Rau ăn lá}
+        description: {type: string, example: 'Rau thu hoạch lá, bán trong ngày'}
+        active: {type: boolean, example: true}
+    Unit:
+      type: object
+      properties:
+        id: {type: string, example: '30000000-0000-4000-8000-000000000001', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        name: {type: string, example: kg}
+        slug: {type: string, example: kg}
+        active: {type: boolean, example: true}
+    Product:
+      type: object
+      description: '`category`, `unit_ref`, `categories` chỉ có khi được nạp kèm.'
+      properties:
+        id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        category_id: {type: string, description: Danh mục chính, example: '20000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        unit_id: {type: string, example: '30000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        name: {type: string, example: Rau muống}
+        unit: {type: string, description: Tên đơn vị, example: bó}
+        image_url: {type: string, example: ''}
+        sensitivity: {type: string, example: '0.1'}
+        sell_price: {type: integer, description: Giá bán (VND), example: 10000}
+        cost_price: {type: integer, description: Giá vốn (VND), example: 4000}
+        description: {type: string, example: ''}
+        crop_type: {type: string, example: Rau muống}
+        seasonal: {type: boolean, description: Theo mùa, example: false}
+        active: {type: boolean, example: true}
+        category: {$ref: '#/components/schemas/Category'}
+        unit_ref: {$ref: '#/components/schemas/Unit'}
+        categories:
+          type: array
+          items: {$ref: '#/components/schemas/Category'}
+    ProductWrite:
+      type: object
+      properties:
+        category_id: {type: string, description: Danh mục chính, example: '20000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        unit_id: {type: string, example: '30000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        name: {type: string, example: Rau muống}
+        unit: {type: string, description: Tên đơn vị, example: bó}
+        image_url: {type: string, example: ''}
+        sensitivity: {type: string, example: '0.1'}
+        sell_price: {type: integer, description: Giá bán (VND), example: 10000}
+        cost_price: {type: integer, description: Giá vốn (VND), example: 4000}
+        description: {type: string, example: ''}
+        crop_type: {type: string, example: Rau muống}
+        seasonal: {type: boolean, description: Theo mùa, example: false}
+        active: {type: boolean, example: true}
+        category_ids:
+          type: array
+          items: {type: string, example: '20000000-0000-4000-8000-000000000001', format: uuid}
+    Customer:
+      type: object
+      properties:
+        id: {type: string, example: '50000000-0000-4000-8000-000000000002', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        code: {type: string, example: CUS-0002}
+        name: {type: string, example: Quán cơm Bà Bảy}
+        phone: {type: string, example: '0912000002'}
+        address: {type: string, example: '12 Lê Lợi, TP. Huế'}
+        notes: {type: string, example: Lấy hàng trước 6h sáng}
+        active: {type: boolean, example: true}
+        is_walk_in: {type: boolean, example: false}
+    CustomerWrite:
+      type: object
+      properties:
+        code: {type: string, example: CUS-0002}
+        name: {type: string, example: Quán cơm Bà Bảy}
+        phone: {type: string, example: '0912000002'}
+        address: {type: string, example: '12 Lê Lợi, TP. Huế'}
+        notes: {type: string, example: Lấy hàng trước 6h sáng}
+        is_walk_in: {type: boolean, example: false}
+    InventoryBalance:
+      type: object
+      properties:
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000007', format: uuid}
+        product_name: {type: string, example: Rau mùi}
+        unit: {type: string, example: bó}
+        quantity: {type: number, example: 3}
+        low_stock: {type: boolean, description: Tồn ≤ ngưỡng đã gửi, example: true}
+    InventoryBalanceDetail:
+      type: object
+      description: 'Sản phẩm chưa từng có tồn kho trả về dạng `InventoryBalance` với `quantity: 0`.'
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000007', format: uuid}
+        product: {$ref: '#/components/schemas/Product'}
+        quantity: {type: number, example: 3}
+    InventoryMovement:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+        product: {$ref: '#/components/schemas/Product'}
+        type: {type: string, description: 'harvest = thu hoạch, sale = bán, adjust = điều chỉnh, waste = hao hụt, return = trả lại', example: adjust, enum: [harvest, sale, adjust, waste, return]}
+        quantity: {type: number, example: 30}
+        reference_id: {type: string, description: Đơn hàng hoặc lần thu hoạch liên quan, format: uuid}
+        note: {type: string, example: Tồn đầu kỳ}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+    OrderItem:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        order_id: {type: string, example: '60000000-0000-4000-8000-000000000003', format: uuid}
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000002', format: uuid}
+        name: {type: string, example: Cải ngọt}
+        unit: {type: string, example: kg}
+        quantity: {type: number, example: 5}
+        unit_price: {type: integer, description: (VND), example: 18000}
+        line_total: {type: integer, description: (VND), example: 90000}
+    Payment:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        order_id: {type: string, example: '60000000-0000-4000-8000-000000000003', format: uuid}
+        amount: {type: integer, description: (VND), example: 20000}
+        method: {type: string, description: Mặc định `cash`, example: cash, enum: [cash, bank_transfer, cod]}
+        note: {type: string, example: Chuyển khoản lần 1}
+        paid_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000002', format: uuid}
+    Order:
+      type: object
+      description: '`payments` chỉ có khi xem một đơn.'
+      properties:
+        id: {type: string, example: '60000000-0000-4000-8000-000000000003', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        customer_id: {type: string, example: '50000000-0000-4000-8000-000000000004', format: uuid, nullable: true}
+        customer: {$ref: '#/components/schemas/Customer'}
+        status: {type: string, description: draft → confirmed → packed → delivered; huỷ được từ mọi bước, example: delivered, enum: [draft, confirmed, packed, delivered, cancelled]}
+        fulfillment_type: {type: string, description: 'pickup = khách tự lấy, delivery = giao hàng', example: pickup, enum: [pickup, delivery]}
+        delivery_address: {type: string, example: ''}
+        note: {type: string, example: ''}
+        allow_backorder: {type: boolean, description: Cho bán khi thiếu tồn kho, example: false}
+        discount: {type: integer, description: (VND), example: 5000}
+        subtotal: {type: integer, description: Tiền hàng (VND), example: 192000}
+        total: {type: integer, description: subtotal − discount (VND), example: 187000}
+        paid_amount: {type: integer, description: (VND), example: 70000}
+        balance_due: {type: integer, description: Còn nợ (VND), example: 117000}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000002', format: uuid}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/OrderItem'}
+        payments:
+          type: array
+          items: {$ref: '#/components/schemas/Payment'}
+    OrderWrite:
+      type: object
+      required: [items]
+      properties:
+        id: {type: string, description: UUID tự chọn cho đơn, format: uuid, nullable: true}
+        created_at: {type: string, description: Không quá 30 ngày trước, format: date-time, nullable: true}
+        customer_id: {type: string, description: 'Phải là UUID, không nhận `CUS-0001`', example: '50000000-0000-4000-8000-000000000002', format: uuid, nullable: true}
+        fulfillment_type: {type: string, description: 'pickup = khách tự lấy, delivery = giao hàng', example: pickup, enum: [pickup, delivery]}
+        delivery_address: {type: string}
+        note: {type: string}
+        allow_backorder: {type: boolean, description: true = không kiểm tra tồn kho}
+        status: {type: string, description: Mặc định `draft`. `confirmed` trừ tồn kho ngay, example: draft, enum: [draft, confirmed, packed, delivered, cancelled]}
+        discount: {type: integer, description: (VND)}
+        paid_amount: {type: integer, description: Bỏ trống = trả đủ (VND), nullable: true}
         items:
           type: array
           items:
             type: object
             required: [product_id, quantity]
             properties:
-              product_id: { type: string, format: uuid }
-              quantity: { type: number }
-              unit_price: { type: integer }
-
-    CreatePaymentRequest:
+              product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+              quantity: {type: number, example: 2}
+              unit_price: {type: integer, description: Bỏ trống = giá bán hiện tại (VND), nullable: true}
+          minItems: 1
+    Plot:
       type: object
-      required: [amount]
       properties:
-        amount: { type: integer, description: VND đồng }
-        method:
-          type: string
-          enum: [cash, bank_transfer, cod]
-        note: { type: string }
-
-security:
-  - bearerAuth: []
+        id: {type: string, example: '70000000-0000-4000-8000-000000000001', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        name: {type: string, example: Luống A}
+        location: {type: string, example: 'Phía đông, gần giếng'}
+        area_sq_m: {type: number, description: m², example: 120}
+        description: {type: string, example: 'Đất thịt, có tưới nhỏ giọt'}
+        status: {type: string, description: active hoặc inactive, example: active}
+    CropActivity:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        crop_batch_id: {type: string, example: '80000000-0000-4000-8000-000000000001', format: uuid}
+        type: {type: string, description: 'sow = gieo, water = tưới, fertilize = bón phân, pest = trừ sâu', example: sow, enum: [sow, water, fertilize, pest, harvest, other]}
+        activity_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        note: {type: string, example: Gieo 200g hạt}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+    Harvest:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        crop_batch_id: {type: string, example: '80000000-0000-4000-8000-000000000001', format: uuid}
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid}
+        quantity: {type: number, example: 20}
+        harvested_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        note: {type: string, example: Đợt 1}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+    CropBatch:
+      type: object
+      description: '`activities` và `harvests` chỉ có khi xem một lứa.'
+      properties:
+        id: {type: string, example: '80000000-0000-4000-8000-000000000001', format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        plot_id: {type: string, example: '70000000-0000-4000-8000-000000000001', format: uuid}
+        plot: {$ref: '#/components/schemas/Plot'}
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000001', format: uuid, nullable: true}
+        crop_name: {type: string, example: Rau muống}
+        planted_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        expected_harvest: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        status: {type: string, example: growing, enum: [planned, growing, harvested, failed]}
+        note: {type: string, example: Lứa rau muống thứ 3}
+        activities:
+          type: array
+          items: {$ref: '#/components/schemas/CropActivity'}
+        harvests:
+          type: array
+          items: {$ref: '#/components/schemas/Harvest'}
+    DueHarvest:
+      type: object
+      properties:
+        batch_id: {type: string, example: '80000000-0000-4000-8000-000000000001', format: uuid}
+        crop_name: {type: string, example: Rau muống}
+        plot_name: {type: string, example: Luống A}
+        expected_harvest: {type: string, example: '2027-01-03'}
+        days_until: {type: integer, description: Số âm = đã quá hạn, example: 4}
+    Expense:
+      type: object
+      properties:
+        id: {type: string, example: a0000000-0000-4000-8000-000000000001, format: uuid}
+        created_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        updated_at: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        category: {type: string, description: 'seed = giống, fertilizer = phân bón, fuel = xăng dầu, labor = nhân công. Mặc định `other`', example: seed, enum: [seed, fertilizer, fuel, labor, other]}
+        amount: {type: integer, description: (VND), example: 180000}
+        description: {type: string, example: Hạt giống rau muống}
+        expense_date: {type: string, example: '2026-12-29T13:47:56Z', format: date-time}
+        created_by: {type: string, example: '10000000-0000-4000-8000-000000000001', format: uuid}
+    ExpenseWrite:
+      type: object
+      properties:
+        category: {type: string, description: 'seed = giống, fertilizer = phân bón, fuel = xăng dầu, labor = nhân công. Mặc định `other`', example: seed, enum: [seed, fertilizer, fuel, labor, other]}
+        amount: {type: integer, description: (VND), example: 180000}
+        description: {type: string, example: Hạt giống rau muống}
+        expense_date: {type: string, description: YYYY-MM-DD hoặc RFC 3339; bỏ trống khi tạo = hôm nay, example: '2026-12-29'}
+    ShopSettings:
+      type: object
+      properties:
+        name: {type: string, example: Vườn Rau Nhà Mình (demo)}
+        phone: {type: string, example: '0901000001'}
+        currency: {type: string, example: VND}
+    SalesBucket:
+      type: object
+      properties:
+        period: {type: string, description: Ngày đầu của kỳ. Riêng `group_by=month` là chuỗi YYYY-MM-01, example: '2026-12-01T00:00:00Z', format: date-time}
+        order_count: {type: integer, example: 3}
+        revenue: {type: integer, description: (VND), example: 402000}
+        paid_amount: {type: integer, description: (VND), example: 402000}
+        balance_due: {type: integer, description: (VND), example: 0}
+    ProductStat:
+      type: object
+      properties:
+        product_id: {type: string, example: '40000000-0000-4000-8000-000000000006', format: uuid}
+        product_name: {type: string, example: Hành lá}
+        quantity_sold: {type: number, example: 32}
+        revenue: {type: integer, description: (VND), example: 1120000}
+    CropStat:
+      type: object
+      properties:
+        crop_name: {type: string, example: Cà chua}
+        harvest_qty: {type: number, example: 60}
+        sold_qty: {type: number, example: 29}
+        remaining_qty: {type: number, description: harvest_qty − sold_qty, example: 31}
+    Receivable:
+      type: object
+      properties:
+        customer_id: {type: string, example: '50000000-0000-4000-8000-000000000003'}
+        customer_name: {type: string, example: Nhà hàng Sông Hương}
+        order_id: {type: string, example: '60000000-0000-4000-8000-000000000002', format: uuid}
+        balance_due: {type: integer, description: (VND), example: 175000}
+        status: {type: string, example: confirmed, enum: [draft, confirmed, packed, delivered, cancelled]}
+    ProfitSummary:
+      type: object
+      properties:
+        revenue: {type: integer, description: (VND), example: 7279000}
+        expenses: {type: integer, description: (VND), example: 1565000}
+        profit: {type: integer, description: revenue − expenses (VND), example: 5714000}

@@ -11,7 +11,7 @@ type Setting struct {
 }
 
 const (
-	KeyShopName     = "shop_name"
-	KeyShopPhone    = "shop_phone"
-	KeyCurrency     = "currency"
+	KeyShopName  = "shop_name"
+	KeyShopPhone = "shop_phone"
+	KeyCurrency  = "currency"
 )

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
 	"tinh-tien-api/internal/pkg/model"
 
 	"tinh-tien-api/internal/domain/media"
@@ -60,7 +61,7 @@ func (h *MediaMobileHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	entityID := r.FormValue("entity_id")
 
 	// Ensure upload directory exists
-	if err := os.MkdirAll(h.uploadDir, 0755); err != nil {
+	if err := os.MkdirAll(h.uploadDir, 0o755); err != nil {
 		adapter.Fail(w, http.StatusInternalServerError, "Không lưu được tệp tải lên")
 		return
 	}

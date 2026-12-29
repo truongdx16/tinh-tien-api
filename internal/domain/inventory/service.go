@@ -9,8 +9,8 @@ import (
 )
 
 var (
-	ErrNotFound       = errors.New("inventory not found")
-	ErrInsufficient   = errors.New("insufficient stock")
+	ErrNotFound     = errors.New("inventory not found")
+	ErrInsufficient = errors.New("insufficient stock")
 )
 
 type Repository struct {

@@ -2,34 +2,51 @@
 
 This project uses **contract-first OpenAPI**: the spec lives in [`api/openapi.yaml`](../api/openapi.yaml) and is maintained by hand to match the Go handlers.
 
-It is **not** auto-generated from Go code today. When you add or change endpoints, update `api/openapi.yaml` too.
+It is **not** auto-generated from Go code today. When you add or change endpoints, update `api/openapi.yaml` too: `go test ./internal/app` fails when a route is missing from the spec (or the reverse).
 
 ---
 
-## 1. Browse & test (Swagger UI)
+## 1. Browse & test (Scalar)
 
 Start the API from the **project root** (so `api/openapi.yaml` is found):
 
 ```bash
-make docker-up
-make run
+make seed-demo
+make run-demo
 ```
 
 Open in browser:
 
-| URL                                  | Purpose    |
-| ------------------------------------ | ---------- |
-| <http://localhost:2170/docs>         | Swagger UI |
-| <http://localhost:2170/openapi.yaml> | Raw spec   |
+| URL                                  | Purpose                                             |
+| ------------------------------------ | --------------------------------------------------- |
+| <http://localhost:2173/docs>         | [Scalar](https://github.com/scalar/scalar) API docs |
+| <http://localhost:2173/openapi.yaml> | Raw spec                                            |
 
-### Try an endpoint in Swagger UI
+### Try an endpoint
 
-1. Expand **POST /v1/auth/login**
-2. **Try it out** → body: `{"username":"owner","password":"owner123"}`
-3. **Execute** → copy `token` from the response
-4. Click **Authorize** (top right)
-5. Paste the token (Swagger adds `Bearer` automatically)
-6. Call other endpoints (e.g. **GET /v1/products**)
+1. Click **Chủ hộ demo** (top right), or sign in with your own account
+2. Pick an endpoint in the left list, or search with ⌘K / Ctrl K (accents optional)
+3. Press **Gọi thử**, then **Gửi**
+
+The token is added to every request and kept after a page reload. Examples use
+the fixed ids of the demo data (`internal/app/seed_demo.go`); when you change
+those ids, change the examples too.
+
+### The page itself
+
+`/docs` is one file, `internal/app/docs.html`, embedded in the binary (restart
+the API after changing it). Scalar itself is embedded too
+(`internal/app/scalar/`), so the page works without internet access. To
+upgrade it, pick a [version](https://www.npmjs.com/package/@scalar/api-reference?activeTab=versions):
+
+```bash
+make scalar-update SCALAR_VERSION=1.89.0
+```
+
+Scalar has no Vietnamese translation: the labels are in the `vi` object of that
+file. The groups of the side list come from `x-tagGroups` in the spec; add new
+tags there too (a test checks it). Scalar's AI chat, developer tools and hosted
+client are turned off.
 
 ---
 
@@ -101,7 +118,7 @@ This project already implements handlers manually in `internal/domain/*`. Use co
 
 ## 6. Auto-generate spec **from** Go (alternative approach)
 
-Tools like [swaggo/swag](https://github.com/swaggo/swag) read comments on handlers and emit OpenAPI + Swagger UI:
+Tools like [swaggo/swag](https://github.com/swaggo/swag) read comments on handlers and emit OpenAPI:
 
 ```go
 // @Summary List products
@@ -116,7 +133,7 @@ We did **not** use swag in this repo to keep handlers clean. You can adopt it la
 ## Workflow summary
 
 ```
-api/openapi.yaml  ──►  Swagger UI (/docs)
+api/openapi.yaml  ──►  Scalar (/docs)
                    ──►  Postman import
                    ──►  openapi-generator → frontend client
                    ──►  oapi-codegen → Go types (optional)

@@ -22,3 +22,6 @@ deploy/.build/
 secrets/
 *service-account*.json
 *firebase-adminsdk*.json
+
+# Uploads of the demo API (make seed-demo / run-demo)
+tmp/

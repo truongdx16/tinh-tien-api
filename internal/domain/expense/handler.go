@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
 	"tinh-tien-api/internal/domain/auth"
 	"tinh-tien-api/internal/pkg/httputil"
 )
@@ -22,7 +23,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	q := ListQuery{
 		From: r.URL.Query().Get("from"), To: r.URL.Query().Get("to"),
 		Category: Category(r.URL.Query().Get("category")),
-		Page: page.Page, PageSize: page.PageSize,
+		Page:     page.Page, PageSize: page.PageSize,
 	}
 	items, total, err := h.svc.List(q)
 	if err != nil {

@@ -25,7 +25,7 @@ type CreateProductRequest struct {
 	Description string   `json:"description"`
 	CropType    string   `json:"crop_type"`
 	Seasonal    bool     `json:"seasonal"`
-	Active      bool     `json:"active"`
+	Active      *bool    `json:"active"` // nil = active
 }
 
 type UpdateProductRequest struct {

@@ -26,11 +26,11 @@ type ActivityType string
 
 const (
 	ActivitySow       ActivityType = "sow"
-	ActivityWater   ActivityType = "water"
+	ActivityWater     ActivityType = "water"
 	ActivityFertilize ActivityType = "fertilize"
-	ActivityPest    ActivityType = "pest"
-	ActivityHarvest ActivityType = "harvest"
-	ActivityOther   ActivityType = "other"
+	ActivityPest      ActivityType = "pest"
+	ActivityHarvest   ActivityType = "harvest"
+	ActivityOther     ActivityType = "other"
 )
 
 type Plot struct {
@@ -44,16 +44,16 @@ type Plot struct {
 
 type CropBatch struct {
 	model.Base
-	PlotID          string      `gorm:"type:uuid;index;not null" json:"plot_id"`
-	Plot            Plot        `gorm:"foreignKey:PlotID" json:"plot,omitempty"`
-	ProductID       *string     `gorm:"type:uuid;index" json:"product_id"`
-	CropName        string      `gorm:"size:128;not null" json:"crop_name"`
-	PlantedAt       time.Time   `gorm:"not null" json:"planted_at"`
-	ExpectedHarvest *time.Time  `json:"expected_harvest,omitempty"`
-	Status          BatchStatus `gorm:"size:32;not null;default:planned" json:"status"`
-	Note            string      `gorm:"size:1024" json:"note"`
+	PlotID          string         `gorm:"type:uuid;index;not null" json:"plot_id"`
+	Plot            Plot           `gorm:"foreignKey:PlotID" json:"plot,omitempty"`
+	ProductID       *string        `gorm:"type:uuid;index" json:"product_id"`
+	CropName        string         `gorm:"size:128;not null" json:"crop_name"`
+	PlantedAt       time.Time      `gorm:"not null" json:"planted_at"`
+	ExpectedHarvest *time.Time     `json:"expected_harvest,omitempty"`
+	Status          BatchStatus    `gorm:"size:32;not null;default:planned" json:"status"`
+	Note            string         `gorm:"size:1024" json:"note"`
 	Activities      []CropActivity `gorm:"foreignKey:CropBatchID" json:"activities,omitempty"`
-	Harvests        []Harvest   `gorm:"foreignKey:CropBatchID" json:"harvests,omitempty"`
+	Harvests        []Harvest      `gorm:"foreignKey:CropBatchID" json:"harvests,omitempty"`
 }
 
 type CropActivity struct {

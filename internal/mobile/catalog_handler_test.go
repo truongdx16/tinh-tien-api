@@ -39,6 +39,7 @@ func newProductFixture(t *testing.T) productFixture {
 
 	h := NewCatalogMobileHandler(product.NewService(product.NewRepository(db)))
 	r := chi.NewRouter()
+	r.Post("/units", h.CreateUnit)
 	r.Get("/products", h.ListProducts)
 	r.Post("/products", h.CreateProduct)
 	r.Put("/products/{id}", h.UpdateProduct)
@@ -134,5 +135,60 @@ func TestProductCreateUpdateDelete(t *testing.T) {
 	_, body = f.send(t, http.MethodGet, "/products?per_page=50", nil)
 	if items := body["data"].(map[string]any)["data"].([]any); len(items) != 0 {
 		t.Errorf("deleted product still listed: %v", items)
+	}
+}
+
+func TestCreateUnitAndProductStatus(t *testing.T) {
+	f := newProductFixture(t)
+	cases := []struct {
+		name   string
+		status any
+		want   float64
+	}{{"off", 0, 0}, {"on", 1, 1}, {"not sent", nil, 1}}
+	for _, path := range []string{"/units", "/products"} {
+		for _, c := range cases {
+			body := map[string]any{"name": c.name}
+			if c.status != nil {
+				body["status"] = c.status
+			}
+			code, out := f.send(t, http.MethodPost, path, body)
+			if code != http.StatusCreated {
+				t.Fatalf("%s %s: %d %v", path, c.name, code, out)
+			}
+			if got := out["data"].(map[string]any)["status"]; got != c.want {
+				t.Errorf("%s %s: status = %v, want %v", path, c.name, got, c.want)
+			}
+		}
+	}
+}
+
+func TestUpdateProductChangesUnit(t *testing.T) {
+	f := newProductFixture(t)
+	_, out := f.send(t, http.MethodPost, "/units", map[string]any{"name": "bó", "status": 1})
+	bunchID := out["data"].(map[string]any)["id"].(string)
+	_, out = f.send(t, http.MethodPost, "/products", map[string]any{
+		"name": "Rau", "price": 1000, "status": 0, "unit_id": f.unit.ID.String(),
+	})
+	id := out["data"].(map[string]any)["id"].(string)
+
+	code, out := f.send(t, http.MethodPut, "/products/"+id, map[string]any{
+		"name": "Rau", "price": 1000, "unit_id": bunchID,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update: %d %v", code, out)
+	}
+	p := out["data"].(map[string]any)
+	if u, _ := p["unit"].(map[string]any); u == nil || u["id"] != bunchID || u["name"] != "bó" {
+		t.Errorf("unit = %v, want bó", p["unit"])
+	}
+	if p["status"] != float64(0) {
+		t.Errorf("status = %v, want it kept at 0 when not sent", p["status"])
+	}
+
+	code, out = f.send(t, http.MethodPut, "/products/"+id, map[string]any{
+		"name": "Rau", "price": 1000, "unit_id": "bad",
+	})
+	if code != http.StatusBadRequest || out["message"] != "Đơn vị tính không hợp lệ" {
+		t.Errorf("bad unit: %d %v", code, out["message"])
 	}
 }

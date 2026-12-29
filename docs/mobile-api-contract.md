@@ -1,5 +1,7 @@
 # Mobile API Contract — Flutter client alignment
 
+> Tài liệu đầy đủ và mới nhất: trang `/docs` ([api/openapi.yaml](../api/openapi.yaml)). File này chỉ tóm tắt cách ánh xạ sang model Flutter.
+
 Base URL: `http://<host>:2170/api/v1`  
 Auth: `Authorization: Bearer <token>`
 

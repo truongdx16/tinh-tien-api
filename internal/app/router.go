@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+
 	"tinh-tien-api/internal/domain/auth"
 	"tinh-tien-api/internal/domain/crop"
 	"tinh-tien-api/internal/domain/customer"
@@ -68,6 +69,7 @@ func NewRouter(h Handlers) http.Handler {
 	}
 	r.Get("/openapi.yaml", OpenAPIHandler(specPath))
 	r.Get("/docs", DocsHandler())
+	r.Get("/api/docs/scalar.js", ScalarHandler()) // under /api/: nginx already proxies it
 
 	// Serve uploaded files
 	uploadDir := h.UploadDir

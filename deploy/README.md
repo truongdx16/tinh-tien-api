@@ -77,7 +77,7 @@ Kiểm tra: `https://7b.truongdx.dev/healthz`, tài liệu API `https://7b.truon
 Script sẽ: kiểm tra `.env.production` → chạy `go test ./...` → build linux → upload bản mới → upload `.env` (nếu đổi, có backup) → đổi `current` → restart → chờ `/healthz`. API lỗi khi khởi động thì script in log và gợi ý rollback.
 
 | Lệnh | Việc |
-|---|---|
+| --- | --- |
 | `./scripts/deploy.sh` | Deploy |
 | `./scripts/deploy.sh rollback` | Quay về bản trước (không đụng DB, `.env`, ảnh) |
 | `./scripts/deploy.sh status` | Trạng thái service, bản đang chạy, health |
@@ -124,7 +124,7 @@ App Flutter bản web chạy ở `https://7b.truongdx.dev/`, cùng nguồn gốc
 ## 6. Xử lý sự cố
 
 | Triệu chứng | Kiểm tra |
-|---|---|
+| --- | --- |
 | `Cannot SSH` | `ssh-copy-id root@<IP>`; đúng `VPS_PORT`? |
 | `setup` lỗi certbot | DNS đã trỏ đúng IP chưa (`dig +short 7b.truongdx.dev`); cổng 80 mở chưa |
 | Deploy báo API không lên | `./scripts/deploy.sh logs` — thường là `DB_DSN` sai hoặc DB chưa tạo (`db-init`) |

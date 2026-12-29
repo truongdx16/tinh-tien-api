@@ -52,9 +52,9 @@ type BatchListQuery struct {
 }
 
 type DueHarvestAlert struct {
-	BatchID         string  `json:"batch_id"`
-	CropName        string  `json:"crop_name"`
-	PlotName        string  `json:"plot_name"`
-	ExpectedHarvest string  `json:"expected_harvest"`
-	DaysUntil       int     `json:"days_until"`
+	BatchID         string `json:"batch_id"`
+	CropName        string `json:"crop_name"`
+	PlotName        string `json:"plot_name"`
+	ExpectedHarvest string `json:"expected_harvest"`
+	DaysUntil       int    `json:"days_until"`
 }

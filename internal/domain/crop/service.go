@@ -4,8 +4,9 @@ import (
 	"errors"
 	"time"
 
-	"tinh-tien-api/internal/domain/inventory"
 	"gorm.io/gorm"
+
+	"tinh-tien-api/internal/domain/inventory"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -18,8 +19,8 @@ func NewRepository(db *gorm.DB) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) CreatePlot(p *Plot) error { return r.db.Create(p).Error }
-func (r *Repository) UpdatePlot(p *Plot) error { return r.db.Save(p).Error }
+func (r *Repository) CreatePlot(p *Plot) error   { return r.db.Create(p).Error }
+func (r *Repository) UpdatePlot(p *Plot) error   { return r.db.Save(p).Error }
 func (r *Repository) DeletePlot(id string) error { return r.db.Delete(&Plot{}, "id = ?", id).Error }
 
 func (r *Repository) GetPlot(id string) (*Plot, error) {
@@ -83,7 +84,7 @@ func (r *Repository) ListBatches(q BatchListQuery) ([]CropBatch, int64, error) {
 }
 
 func (r *Repository) CreateActivity(a *CropActivity) error { return r.db.Create(a).Error }
-func (r *Repository) CreateHarvest(h *Harvest) error { return r.db.Create(h).Error }
+func (r *Repository) CreateHarvest(h *Harvest) error       { return r.db.Create(h).Error }
 
 func (r *Repository) ListDueHarvests(withinDays, page, pageSize int) ([]CropBatch, int64, error) {
 	deadline := time.Now().AddDate(0, 0, withinDays)
@@ -156,9 +157,11 @@ func (s *Service) UpdatePlot(id string, req UpdatePlotRequest) (*Plot, error) {
 	return p, s.repo.UpdatePlot(p)
 }
 
-func (s *Service) DeletePlot(id string) error { return s.repo.DeletePlot(id) }
+func (s *Service) DeletePlot(id string) error       { return s.repo.DeletePlot(id) }
 func (s *Service) GetPlot(id string) (*Plot, error) { return s.repo.GetPlot(id) }
-func (s *Service) ListPlots(page, pageSize int) ([]Plot, int64, error) { return s.repo.ListPlots(page, pageSize) }
+func (s *Service) ListPlots(page, pageSize int) ([]Plot, int64, error) {
+	return s.repo.ListPlots(page, pageSize)
+}
 
 func (s *Service) CreateBatch(req CreateBatchRequest) (*CropBatch, error) {
 	plantedAt, err := parseDate(req.PlantedAt)
@@ -208,7 +211,9 @@ func (s *Service) UpdateBatch(id string, req UpdateBatchRequest) (*CropBatch, er
 }
 
 func (s *Service) GetBatch(id string) (*CropBatch, error) { return s.repo.GetBatch(id) }
-func (s *Service) ListBatches(q BatchListQuery) ([]CropBatch, int64, error) { return s.repo.ListBatches(q) }
+func (s *Service) ListBatches(q BatchListQuery) ([]CropBatch, int64, error) {
+	return s.repo.ListBatches(q)
+}
 
 func (s *Service) AddActivity(batchID string, req CreateActivityRequest, userID string) (*CropActivity, error) {
 	at, err := parseDate(req.ActivityAt)

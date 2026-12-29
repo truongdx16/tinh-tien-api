@@ -53,8 +53,10 @@ func TestDeleteOrder(t *testing.T) {
 
 	productID := uuid.NewString()
 	newOrder := func(status order.Status, movements ...inventory.MovementType) string {
-		o := order.Order{Status: status, Total: 40000, Subtotal: 40000,
-			Items: []order.OrderItem{{ProductID: productID, Name: "Rau", Unit: "kg", Quantity: 2}}}
+		o := order.Order{
+			Status: status, Total: 40000, Subtotal: 40000,
+			Items: []order.OrderItem{{ProductID: productID, Name: "Rau", Unit: "kg", Quantity: 2}},
+		}
 		if err := db.Create(&o).Error; err != nil {
 			t.Fatal(err)
 		}

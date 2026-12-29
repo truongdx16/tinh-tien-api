@@ -14,7 +14,9 @@ Created by `make seed` (not on every API start):
 - Username: `owner`
 - Password: `owner123`
 
-Change immediately in production.
+Change immediately in production. (`OWNER_USERNAME` / `OWNER_PASSWORD` in `.env` replace these.)
+
+Demo accounts for API testing come from `make seed-demo`, see the [README](../README.md).
 
 ## Money
 

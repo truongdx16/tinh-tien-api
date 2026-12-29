@@ -7,15 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
-
-func mustParseUUID(s string) uuid.UUID {
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return uuid.Nil
-	}
-	return id
-}
 
 var ErrNotFound = errors.New("not found")
 
@@ -52,10 +45,22 @@ func NewRepository(db *gorm.DB) *Repository {
 	return &Repository{db: db}
 }
 
+// createRow inserts row with the given active value. GORM replaces a false
+// bool by the column default (true) on insert, in the struct too, so an
+// inactive row needs a second write.
+func (r *Repository) createRow(row any, active bool) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(row).Error; err != nil || active {
+			return err
+		}
+		return tx.Model(row).UpdateColumn("active", false).Error
+	})
+}
+
 // ---- Unit repository methods ----
 
 func (r *Repository) CreateUnit(u *Unit) error {
-	return r.db.Create(u).Error
+	return r.createRow(u, u.Active)
 }
 
 func (r *Repository) UpdateUnit(u *Unit) error {
@@ -87,7 +92,7 @@ func (r *Repository) ListAllUnits() ([]Unit, error) {
 }
 
 func (r *Repository) CreateCategory(c *Category) error {
-	return r.db.Create(c).Error
+	return r.createRow(c, c.Active)
 }
 
 func (r *Repository) UpdateCategory(c *Category) error {
@@ -122,11 +127,14 @@ func (r *Repository) ListCategories(page, pageSize int) ([]Category, int64, erro
 }
 
 func (r *Repository) CreateProduct(p *Product) error {
-	return r.db.Create(p).Error
+	return r.createRow(p, p.Active)
 }
 
+// UpdateProduct saves the product's own columns. Associations are left out:
+// GORM would copy the ids of the preloaded Category/UnitRef back over a newly
+// set category_id/unit_id.
 func (r *Repository) UpdateProduct(p *Product) error {
-	return r.db.Save(p).Error
+	return r.db.Omit(clause.Associations).Save(p).Error
 }
 
 func (r *Repository) DeleteProduct(id string) error {
@@ -145,15 +153,30 @@ func (r *Repository) GetProduct(id string) (*Product, error) {
 	return &p, nil
 }
 
+// SetProductCategories replaces the product's categories. It writes the pivot
+// table directly: GORM's Association().Replace also resets category_id.
 func (r *Repository) SetProductCategories(productID string, categoryIDs []string) error {
-	var cats []Category
-	for _, cid := range categoryIDs {
-		cats = append(cats, Category{})
-		cats[len(cats)-1].ID = mustParseUUID(cid)
-	}
-	var p Product
-	p.ID = mustParseUUID(productID)
-	return r.db.Model(&p).Association("Categories").Replace(cats)
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&ProductCategory{}, "product_id = ?", productID).Error; err != nil {
+			return err
+		}
+		if len(categoryIDs) == 0 {
+			return nil
+		}
+		rows := make([]ProductCategory, 0, len(categoryIDs))
+		for _, id := range categoryIDs {
+			rows = append(rows, ProductCategory{ProductID: productID, CategoryID: id})
+		}
+		return tx.Create(&rows).Error
+	})
+}
+
+// CountCategories counts which of ids exist, soft-deleted ones included: an
+// app with an old cache may still send those.
+func (r *Repository) CountCategories(ids []string) (int64, error) {
+	var n int64
+	err := r.db.Unscoped().Model(&Category{}).Where("id IN ?", ids).Count(&n).Error
+	return n, err
 }
 
 func (r *Repository) ListProducts(q ProductListQuery) ([]Product, int64, error) {
@@ -290,12 +313,6 @@ func (s *Service) CreateCategory(req CreateCategoryRequest) (*Category, error) {
 	if err := s.repo.CreateCategory(c); err != nil {
 		return nil, err
 	}
-	if !c.Active {
-		// GORM skips zero-value bool on insert (column default true) → persist explicitly.
-		if err := s.repo.UpdateCategory(c); err != nil {
-			return nil, err
-		}
-	}
 	return c, nil
 }
 
@@ -328,14 +345,74 @@ func (s *Service) ListCategories(page, pageSize int) ([]Category, int64, error) 
 	return s.repo.ListCategories(page, pageSize)
 }
 
+// checkUnit resolves a unit_id from a request: nil for "" (no unit), a
+// ValidationError when it does not exist.
+func (s *Service) checkUnit(id string) (*Unit, error) {
+	if id == "" {
+		return nil, nil
+	}
+	invalid := &ValidationError{"Đơn vị tính không hợp lệ"}
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, invalid
+	}
+	u, err := s.repo.GetUnit(id)
+	if errors.Is(err, ErrNotFound) {
+		return nil, invalid
+	}
+	return u, err
+}
+
+// checkCategories returns ids without duplicates, in the form stored in the
+// database, or a ValidationError when one does not exist.
+func (s *Service) checkCategories(ids []string) ([]string, error) {
+	invalid := &ValidationError{"Danh mục không hợp lệ"}
+	seen := make(map[string]bool, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, raw := range ids {
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			return nil, invalid
+		}
+		if id := parsed.String(); !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	n, err := s.repo.CountCategories(out)
+	if err != nil {
+		return nil, err
+	}
+	if n != int64(len(out)) {
+		return nil, invalid
+	}
+	return out, nil
+}
+
+// checkCategoryID is checkCategories for the single category_id ("" = none).
+func (s *Service) checkCategoryID(id string) (*string, error) {
+	if id == "" {
+		return nil, nil
+	}
+	ids, err := s.checkCategories([]string{id})
+	if err != nil {
+		return nil, err
+	}
+	return &ids[0], nil
+}
+
 func (s *Service) CreateProduct(req CreateProductRequest) (*Product, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if err := validateProduct(&req.Name, &req.SellPrice, req.CategoryIDs); err != nil {
 		return nil, err
 	}
+	categoryIDs, err := s.checkCategories(req.CategoryIDs)
+	if err != nil {
+		return nil, err
+	}
 	p := &Product{
-		CategoryID:  req.CategoryID,
-		UnitID:      req.UnitID,
 		Name:        req.Name,
 		Unit:        req.Unit,
 		ImageURL:    req.ImageURL,
@@ -345,7 +422,7 @@ func (s *Service) CreateProduct(req CreateProductRequest) (*Product, error) {
 		Description: req.Description,
 		CropType:    req.CropType,
 		Seasonal:    req.Seasonal,
-		Active:      req.Active,
+		Active:      req.Active == nil || *req.Active,
 	}
 	if p.Unit == "" {
 		p.Unit = "kg"
@@ -353,11 +430,26 @@ func (s *Service) CreateProduct(req CreateProductRequest) (*Product, error) {
 	if p.Sensitivity == "" {
 		p.Sensitivity = "0"
 	}
+	if req.UnitID != nil {
+		unit, err := s.checkUnit(*req.UnitID)
+		if err != nil {
+			return nil, err
+		}
+		if unit != nil {
+			unitID := unit.ID.String()
+			p.UnitID = &unitID
+		}
+	}
+	if req.CategoryID != nil {
+		if p.CategoryID, err = s.checkCategoryID(*req.CategoryID); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.repo.CreateProduct(p); err != nil {
 		return nil, err
 	}
-	if len(req.CategoryIDs) > 0 {
-		if err := s.repo.SetProductCategories(p.ID.String(), req.CategoryIDs); err != nil {
+	if len(categoryIDs) > 0 {
+		if err := s.repo.SetProductCategories(p.ID.String(), categoryIDs); err != nil {
 			return nil, fmt.Errorf("set categories: %w", err)
 		}
 	}
@@ -376,11 +468,30 @@ func (s *Service) UpdateProduct(id string, req UpdateProductRequest) (*Product, 
 	if err != nil {
 		return nil, err
 	}
+	categoryIDs, err := s.checkCategories(req.CategoryIDs)
+	if err != nil {
+		return nil, err
+	}
 	if req.CategoryID != nil {
-		p.CategoryID = req.CategoryID
+		if p.CategoryID, err = s.checkCategoryID(*req.CategoryID); err != nil {
+			return nil, err
+		}
+	} else if req.CategoryIDs != nil {
+		// The app only sends category_ids; a category it removed must not
+		// stay on the product through the old category_id column.
+		p.CategoryID = nil
 	}
 	if req.UnitID != nil {
-		p.UnitID = req.UnitID
+		unit, err := s.checkUnit(*req.UnitID)
+		if err != nil {
+			return nil, err
+		}
+		p.UnitID = nil
+		if unit != nil {
+			unitID := unit.ID.String()
+			p.UnitID = &unitID
+			p.Unit = unit.Name // req.Unit below still wins
+		}
 	}
 	if req.Name != nil {
 		p.Name = *req.Name
@@ -416,11 +527,12 @@ func (s *Service) UpdateProduct(id string, req UpdateProductRequest) (*Product, 
 		return nil, err
 	}
 	if req.CategoryIDs != nil {
-		if err := s.repo.SetProductCategories(id, req.CategoryIDs); err != nil {
+		if err := s.repo.SetProductCategories(p.ID.String(), categoryIDs); err != nil {
 			return nil, fmt.Errorf("set categories: %w", err)
 		}
 	}
-	return p, nil
+	// reload: p still holds the previous unit and categories
+	return s.repo.GetProduct(id)
 }
 
 // DeleteProduct soft-deletes a product: it leaves the catalog, while past

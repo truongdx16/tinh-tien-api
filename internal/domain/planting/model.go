@@ -7,21 +7,21 @@ import (
 // PlantingSchedule is the top-level document Flutter calls "planting-schedule".
 type PlantingSchedule struct {
 	model.Base
-	VegetableName        string  `gorm:"size:128;not null" json:"vegetable_name"`
-	SeedType             string  `gorm:"size:128" json:"seed_type"`
-	PlantingDate         string  `gorm:"size:16" json:"planting_date"`           // YYYY-MM-DD
-	ExpectedHarvestDate  string  `gorm:"size:16" json:"expected_harvest_date"`
-	ActualHarvestDate    string  `gorm:"size:16" json:"actual_harvest_date"`
-	Area                 string  `gorm:"size:32" json:"area"`
-	SeedQuantity         string  `gorm:"size:32" json:"seed_quantity"`
-	SeedUnit             string  `gorm:"size:32" json:"seed_unit"`
-	Location             string  `gorm:"size:256" json:"location"`
-	ExpectedYield        string  `gorm:"size:32" json:"expected_yield"`
-	ActualYield          string  `gorm:"size:32" json:"actual_yield"`
-	SeedCost             string  `gorm:"size:32" json:"seed_cost"`
-	Notes                string  `gorm:"size:2048" json:"notes"`
-	Status               int     `gorm:"not null;default:0" json:"status"`
-	IsHarvested          bool    `gorm:"not null;default:false" json:"is_harvested"`
+	VegetableName       string `gorm:"size:128;not null" json:"vegetable_name"`
+	SeedType            string `gorm:"size:128" json:"seed_type"`
+	PlantingDate        string `gorm:"size:16" json:"planting_date"` // YYYY-MM-DD
+	ExpectedHarvestDate string `gorm:"size:16" json:"expected_harvest_date"`
+	ActualHarvestDate   string `gorm:"size:16" json:"actual_harvest_date"`
+	Area                string `gorm:"size:32" json:"area"`
+	SeedQuantity        string `gorm:"size:32" json:"seed_quantity"`
+	SeedUnit            string `gorm:"size:32" json:"seed_unit"`
+	Location            string `gorm:"size:256" json:"location"`
+	ExpectedYield       string `gorm:"size:32" json:"expected_yield"`
+	ActualYield         string `gorm:"size:32" json:"actual_yield"`
+	SeedCost            string `gorm:"size:32" json:"seed_cost"`
+	Notes               string `gorm:"size:2048" json:"notes"`
+	Status              int    `gorm:"not null;default:0" json:"status"`
+	IsHarvested         bool   `gorm:"not null;default:false" json:"is_harvested"`
 
 	SprayTasks     []SprayTask     `gorm:"foreignKey:ScheduleID;constraint:OnDelete:CASCADE" json:"spray_tasks,omitempty"`
 	FertilizeTasks []FertilizeTask `gorm:"foreignKey:ScheduleID;constraint:OnDelete:CASCADE" json:"fertilize_tasks,omitempty"`
