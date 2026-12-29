@@ -46,6 +46,9 @@ type UpdateStatusRequest struct {
 }
 
 type CreatePaymentRequest struct {
+	// ID (optional): uuid chosen by the client for this payment; sending it
+	// again never records the money twice.
+	ID     *string       `json:"client_id"`
 	Amount int64         `json:"amount"`
 	Method PaymentMethod `json:"method"`
 	Note   string        `json:"note"`

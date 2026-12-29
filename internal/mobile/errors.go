@@ -28,6 +28,7 @@ var domainMessages = []struct {
 	{order.ErrInvalidItem, "Số lượng phải lớn hơn 0"},
 	{order.ErrNotFound, "Không tìm thấy đơn hàng"},
 	{order.ErrInvalidClientID, "Mã đơn hàng không hợp lệ"},
+	{order.ErrInvalidPaymentID, "Mã khoản thu không hợp lệ"},
 	{order.ErrInvalidCreatedAt, "Ngày bán của đơn không hợp lệ (quá cũ hoặc ở tương lai)"},
 	{product.ErrNotFound, "Không tìm thấy sản phẩm"},
 	{customer.ErrNotFound, "Không tìm thấy khách hàng"},

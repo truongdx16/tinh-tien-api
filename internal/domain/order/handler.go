@@ -116,7 +116,7 @@ func (h *Handler) AddPayment(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrNotFound):
 			httputil.Fail(w, http.StatusNotFound, "order not found", err.Error())
 		case errors.Is(err, ErrPaymentExceedsTotal), errors.Is(err, ErrInvalidStatus),
-			errors.Is(err, ErrInvalidAmount), errors.Is(err, ErrInvalidMethod):
+			errors.Is(err, ErrInvalidAmount), errors.Is(err, ErrInvalidMethod), errors.Is(err, ErrInvalidPaymentID):
 			httputil.Fail(w, http.StatusBadRequest, "invalid payment", err.Error())
 		default:
 			httputil.Fail(w, http.StatusInternalServerError, "failed to add payment", err.Error())

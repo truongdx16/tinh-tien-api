@@ -13,11 +13,13 @@ import (
 	"tinh-tien-api/internal/domain/customer"
 	"tinh-tien-api/internal/domain/inventory"
 	"tinh-tien-api/internal/domain/product"
+	"tinh-tien-api/internal/pkg/model"
 )
 
 var (
 	ErrNotFound            = errors.New("order not found")
 	ErrInvalidClientID     = errors.New("order id must be a uuid")
+	ErrInvalidPaymentID    = errors.New("payment id must be a new uuid")
 	ErrInvalidCreatedAt    = errors.New("order date is too old or in the future")
 	ErrInvalidStatus       = errors.New("invalid status transition")
 	ErrEmptyItems          = errors.New("order must have at least one item")
@@ -454,6 +456,9 @@ func (s *Service) UpdateStatus(id string, req UpdateStatusRequest) (*Order, erro
 	return s.repo.Get(id)
 }
 
+// AddPayment records money received for an order still owed. A payment whose
+// req.ID is already recorded for that order is not added again: the order is
+// returned as it is, so an app may retry after a lost response.
 func (s *Service) AddPayment(id string, req CreatePaymentRequest, userID string) (*Order, error) {
 	if req.Amount <= 0 {
 		return nil, ErrInvalidAmount
@@ -465,10 +470,32 @@ func (s *Service) AddPayment(id string, req CreatePaymentRequest, userID string)
 	if !method.valid() {
 		return nil, ErrInvalidMethod
 	}
+	var paymentID uuid.UUID // none: BeforeCreate picks one
+	if req.ID != nil {
+		var err error
+		if paymentID, err = uuid.Parse(*req.ID); err != nil || paymentID == uuid.Nil {
+			return nil, ErrInvalidPaymentID
+		}
+	}
 	err := s.repo.WithTx(func(tx *gorm.DB) error {
+		// The lock makes two retries racing wait for each other.
 		order, err := s.repo.lock(tx, id)
 		if err != nil {
 			return err
+		}
+		if req.ID != nil {
+			// Before the checks below: a retry of the payment that settled the
+			// order would otherwise be refused as too much.
+			var found []Payment
+			if err := tx.Unscoped().Where("id = ?", paymentID).Limit(1).Find(&found).Error; err != nil {
+				return err
+			}
+			if len(found) > 0 {
+				if found[0].OrderID != id {
+					return ErrInvalidPaymentID
+				}
+				return nil
+			}
 		}
 		if order.Status == StatusCancelled {
 			return ErrInvalidStatus
@@ -477,6 +504,7 @@ func (s *Service) AddPayment(id string, req CreatePaymentRequest, userID string)
 			return ErrPaymentExceedsTotal
 		}
 		if err := tx.Create(&Payment{
+			Base:      model.Base{ID: paymentID},
 			OrderID:   id,
 			Amount:    req.Amount,
 			Method:    method,

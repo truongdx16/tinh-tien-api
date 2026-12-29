@@ -1138,7 +1138,7 @@ paths:
       tags: [App · Đơn hàng]
       summary: Thu tiền, trả nợ
       operationId: mobileAddOrderPayment
-      description: Ghi khoản khách trả sau cho đơn còn nợ, kể cả đơn đã hoàn thành. Cộng vào `paid_amount`, không được vượt số còn nợ.
+      description: Ghi khoản khách trả sau cho đơn còn nợ, kể cả đơn đã hoàn thành. Cộng vào `paid_amount`, không được vượt số còn nợ. Nên gửi `client_id` để gửi lại khi rớt mạng mà không ghi trùng.
       parameters:
       - name: id
         in: path
@@ -1154,6 +1154,7 @@ paths:
               type: object
               required: [amount]
               properties:
+                client_id: {type: string, format: uuid, nullable: true, description: 'UUID tự tạo cho lần thu này. Gửi lại cùng giá trị thì không ghi thêm, chỉ nhận lại đơn'}
                 amount: {type: integer, description: Lớn hơn 0 (VND), example: 10000}
                 method: {type: string, description: Mặc định `cash`, example: cash, enum: [cash, bank_transfer, cod]}
                 note: {type: string, example: Trả thêm}
@@ -2938,7 +2939,7 @@ paths:
       tags: [Quản trị · Đơn hàng]
       summary: Thu tiền, trả nợ
       operationId: adminAddPayment
-      description: Cộng vào `paid_amount`, trừ `balance_due`. Không được vượt số còn nợ.
+      description: Cộng vào `paid_amount`, trừ `balance_due`. Không được vượt số còn nợ. Nên gửi `client_id` để gửi lại khi rớt mạng mà không ghi trùng.
       parameters:
       - name: id
         in: path
@@ -2954,6 +2955,7 @@ paths:
               type: object
               required: [amount]
               properties:
+                client_id: {type: string, format: uuid, nullable: true, description: 'UUID tự tạo cho lần thu này. Gửi lại cùng giá trị thì không ghi thêm, chỉ nhận lại đơn'}
                 amount: {type: integer, description: Lớn hơn 0 (VND), example: 10000}
                 method: {type: string, description: Mặc định `cash`, example: cash, enum: [cash, bank_transfer, cod]}
                 note: {type: string, example: Trả thêm}

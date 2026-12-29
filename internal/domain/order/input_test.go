@@ -109,3 +109,45 @@ func TestAddPayment(t *testing.T) {
 		t.Errorf("after paying: %+v, %v", got, err)
 	}
 }
+
+// A retry after a lost response must not record the money twice.
+func TestAddPaymentTwiceWithSameID(t *testing.T) {
+	s := newShop(t)
+	sale := func() string {
+		o, err := s.orders.Create(order.CreateOrderRequest{Items: one(s.product("Cà chua", 10), 2), PaidAmount: ptr(int64(0))}, "u")
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		return o.ID.String()
+	}
+	id := sale()
+	pay := func(orderID, paymentID string, amount int64) (*order.Order, error) {
+		return s.orders.AddPayment(orderID, order.CreatePaymentRequest{ID: &paymentID, Amount: amount}, "u")
+	}
+	check := func(what string, o *order.Order, err error, paid int64, payments int) {
+		t.Helper()
+		if err != nil || o.PaidAmount != paid || o.BalanceDue != 20000-paid || len(o.Payments) != payments {
+			t.Errorf("%s: %+v, %v", what, o, err)
+		}
+	}
+
+	first, rest := uuid.NewString(), uuid.NewString()
+	for _, what := range []string{"first", "first again"} {
+		o, err := pay(id, first, 5000)
+		check(what, o, err, 5000, 1)
+	}
+	// The same amount again is another payment when its id is new.
+	o, err := pay(id, uuid.NewString(), 5000)
+	check("same amount, new id", o, err, 10000, 2)
+	// Also once nothing is owed any more.
+	for _, what := range []string{"the rest", "the rest again"} {
+		o, err := pay(id, rest, 10000)
+		check(what, o, err, 20000, 3)
+	}
+
+	for name, paymentID := range map[string]string{"not a uuid": "x", "nil uuid": uuid.Nil.String(), "of another order": first} {
+		if _, err := pay(sale(), paymentID, 1); !errors.Is(err, order.ErrInvalidPaymentID) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
