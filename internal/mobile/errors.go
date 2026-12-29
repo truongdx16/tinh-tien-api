@@ -23,6 +23,8 @@ var domainMessages = []struct {
 	{order.ErrInvalidStatus, "Không thể chuyển đơn hàng sang trạng thái này"},
 	{order.ErrOrderClosed, "Đơn hàng đã hoàn thành hoặc đã huỷ, không thể sửa"},
 	{order.ErrPaymentExceedsTotal, "Số tiền thanh toán vượt quá số tiền còn nợ"},
+	{order.ErrInvalidAmount, "Số tiền phải lớn hơn 0"},
+	{order.ErrInvalidMethod, "Hình thức thanh toán không hợp lệ"},
 	{order.ErrInvalidItem, "Số lượng phải lớn hơn 0"},
 	{order.ErrNotFound, "Không tìm thấy đơn hàng"},
 	{order.ErrInvalidClientID, "Mã đơn hàng không hợp lệ"},

@@ -3,7 +3,7 @@
 openapi: '3.0.3'
 info:
   title: Tính Tiền API
-  version: '1.1.0'
+  version: '1.2.0'
   description: |
     API quản lý bán hàng và canh tác cho hộ trồng rau: sản phẩm, khách hàng, đơn hàng, công nợ, lịch gieo trồng, thống kê.
 
@@ -1133,6 +1133,60 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/MobileEnvelope'}
               example: {success: false, message: Không tìm thấy đơn hàng, data: null}
+  /api/v1/orders/{id}/payments:
+    post:
+      tags: [App · Đơn hàng]
+      summary: Thu tiền, trả nợ
+      operationId: mobileAddOrderPayment
+      description: Ghi khoản khách trả sau cho đơn còn nợ, kể cả đơn đã hoàn thành. Cộng vào `paid_amount`, không được vượt số còn nợ.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID
+        schema: {type: string}
+        example: '60000000-0000-4000-8000-000000000003'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: {type: integer, description: Lớn hơn 0 (VND), example: 10000}
+                method: {type: string, description: Mặc định `cash`, example: cash, enum: [cash, bank_transfer, cod]}
+                note: {type: string, example: Trả thêm}
+      responses:
+        '200':
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                allOf:
+                - {$ref: '#/components/schemas/MobileEnvelope'}
+                - type: object
+                  properties:
+                    data: {$ref: '#/components/schemas/MobileOrder'}
+        '400':
+          description: Số tiền thanh toán vượt quá số tiền còn nợ · Số tiền phải lớn hơn 0 · Hình thức thanh toán không hợp lệ
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: 'Số tiền thanh toán vượt quá số tiền còn nợ', data: null}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Không tìm thấy đơn hàng
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: 'Không tìm thấy đơn hàng', data: null}
+        '409':
+          description: Đơn hàng đã huỷ, không thể thu tiền
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MobileEnvelope'}
+              example: {success: false, message: 'Đơn hàng đã huỷ, không thể thu tiền', data: null}
   /api/v1/orders/{id}/status:
     patch:
       tags: [App · Đơn hàng]

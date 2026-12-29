@@ -272,6 +272,26 @@ func (h *OrderMobileHandler) UpdateStatus(w http.ResponseWriter, r *http.Request
 	adapter.OK(w, "order status updated", h.toOrderDto(*o))
 }
 
+// AddPayment handles POST /orders/{id}/payments: money received later for an
+// order that is still owed, completed ones included.
+func (h *OrderMobileHandler) AddPayment(w http.ResponseWriter, r *http.Request) {
+	var body order.CreatePaymentRequest
+	if err := httputil.Decode(r, &body); err != nil {
+		adapter.Fail(w, http.StatusBadRequest, "Dữ liệu gửi lên không hợp lệ")
+		return
+	}
+	o, err := h.svc.AddPayment(chi.URLParam(r, "id"), body, auth.UserIDFromContext(r.Context()))
+	if errors.Is(err, order.ErrInvalidStatus) {
+		adapter.Fail(w, http.StatusConflict, "Đơn hàng đã huỷ, không thể thu tiền")
+		return
+	}
+	if err != nil {
+		h.failWrite(w, err, "Không ghi được khoản thu")
+		return
+	}
+	adapter.OK(w, "payment added", h.toOrderDto(*o))
+}
+
 func (h *OrderMobileHandler) failWrite(w http.ResponseWriter, err error, fallback string) {
 	status := http.StatusBadRequest
 	if errors.Is(err, order.ErrNotFound) {

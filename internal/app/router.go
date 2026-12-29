@@ -128,6 +128,7 @@ func NewRouter(h Handlers) http.Handler {
 				r.Put("/{id}", h.Mobile.Order.Update)
 				r.Patch("/{id}/status", h.Mobile.Order.UpdateStatus)
 				r.Patch("/{id}/cancel", h.Mobile.Order.Cancel)
+				r.Post("/{id}/payments", h.Mobile.Order.AddPayment)
 				r.Delete("/{id}", h.Mobile.Order.Delete)
 			})
 
